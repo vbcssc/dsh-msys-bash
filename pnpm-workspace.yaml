@@ -1,0 +1,9 @@
+packages:
+  - .
+
+# SDK peers are supplied by the DSH profile tree at runtime (mirrors the dsh-web monorepo root).
+autoInstallPeers: false
+
+# pnpm's pre-run self-check re-ran install before every script and failed on the
+# ignored build scripts of transitive deps; the monorepo root disables it too.
+verifyDepsBeforeRun: false

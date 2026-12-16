@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { forAll, type Prng } from '../../../shared/testing/pbt.ts'
+import { forAll, type Prng } from './shared/pbt.ts'
 import { MEDIUM_INTEGRITY_RID, parseIntegritySddl } from '../src/integrity.ts'
 
 const DRIVES = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
