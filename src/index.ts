@@ -1,0 +1,160 @@
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-agent'
+import type {} from '@deepseek-ai/dsh-sandbox'
+import type {} from '@deepseek-ai/dsh-subprocess'
+import type {} from '@deepseek-ai/dsh-tools'
+import { Config, resolveConfig, type WinBashConfig, type WinBashConfigInput } from './config.ts'
+import { installPwshReplacement } from './pwsh-replacement.ts'
+import { prepareRuntime, type RuntimeReady, type HostPlatform } from './runtime.ts'
+import { ShellRegistry, sweepOrphanShellTempDirs } from './shell.ts'
+import { buildWinBashTool } from './tool.ts'
+
+export { BACKGROUND_JOB_KIND, startBackgroundJob } from './background.ts'
+export type {
+  BackgroundCommand,
+  JobHandleLike,
+  JobHooksLike,
+  JobOutcomeLike,
+  JobOutputSourceLike,
+  JobRegistryLike,
+  JobSourceReadLike,
+} from './background.ts'
+
+export { Config }
+export type { WinBashConfig, WinBashConfigInput }
+export {
+  CONFIG_DEFAULTS,
+  DEFAULT_DESCRIPTION,
+  DEFAULT_ENABLE_RUN_IN_BACKGROUND,
+  DEFAULT_REPLACE_PWSH,
+  validateConfig,
+} from './config.ts'
+export {
+  HOST_PWSH_TOOL,
+  SERVING_MODE,
+  installPwshReplacement,
+  type PwshReplacementOptions,
+  type ScopedRestrictor,
+  type SessionPolicyReader,
+} from './pwsh-replacement.ts'
+export { WIN_BASH_TOOL, renderResult, readJobRegistry, stripTerminalEscapes, truncationNotice } from './tool.ts'
+export type { RenderFacts } from './tool.ts'
+export {
+  createRemoteWinBashRunner,
+  remoteBashOutcomeValidator,
+  remoteEnvironmentBash,
+  type EnvironmentRegistryLike,
+  type RemoteBashOutcome,
+  type RemoteBashRequest,
+  type RemoteEnvironmentContextLike,
+  type RemoteForegroundResult,
+  type RemoteWinBashRunner,
+} from './environment.ts'
+export {
+  SHELL_TEMP_PREFIX,
+  ShellRegistry,
+  ShellUnavailableError,
+  removeShellTempDir,
+  shellArgv,
+  shellEnvironment,
+  shellTempDir,
+  sweepOrphanShellTempDirs,
+  type ShellTempSweep,
+  type ShellTempSweepOptions,
+} from './shell.ts'
+export { buildFrame, markerFor, parseFrame } from './protocol.ts'
+export {
+  CACHE_DIR_PARTS,
+  CACHE_STAGING_PREFIX,
+  ISOLATED_CACHE_DIR_PARTS,
+  RUNTIME_ROOT_ENV,
+  bashIn,
+  bashPath,
+  binIn,
+  cacheRoot,
+  isolatedCacheRoot,
+  parseChecksums,
+  payloadKey,
+  prepareRuntime,
+  resolveRuntime,
+  runtimeRoot,
+  shIn,
+  shPath,
+  verifyPayload,
+  verifyPayloadRoot,
+  type CopyTree,
+  type PrepareRuntimeOptions,
+} from './runtime.ts'
+
+/** Also the loader row id; loader id collisions are resolved silently. */
+export const name = 'dsh-win-bash'
+
+export const inject = ['tools', 'subprocess']
+
+/** Install pwsh replacement only here so a rejected mount never changes the host shell surface. */
+export function registerWinBash(ctx: Context, config: WinBashConfig, runtime: RuntimeReady): void {
+  const shells = new ShellRegistry(ctx.subprocess)
+  const tool = buildWinBashTool(ctx, config, runtime, shells)
+
+  ctx.effect(() => {
+    const unregister = ctx.tools.register(tool)
+    return async () => {
+      unregister()
+      // Unload must terminate every shell process.
+      await shells.disposeAll('the dsh-win-bash plugin was unloaded')
+    }
+  }, 'dsh-win-bash: win_bash tool and its persistent shells')
+
+  // The agent object keys the shell so every session-ending path disposes it.
+  ctx.on('agent/disposed', ({ agent }) => {
+    void shells.dispose(agent, 'the owning agent was disposed')
+  })
+
+  if (config.replacePwsh) installPwshReplacement(ctx)
+}
+
+export function apply(ctx: Context, config?: WinBashConfigInput): void {
+  const host: HostPlatform = { platform: process.platform, arch: process.arch }
+  // Publish outside the package: Windows cannot rename a directory while its shell executable runs.
+  const runtime = prepareRuntime({
+    host,
+    warn: (message: string) => { ctx.logger?.warn?.('dsh-win-bash: ' + message) },
+  })
+  if ('code' in runtime) {
+    // No PATH fallback exists, so a failed payload must leave the tool absent.
+    ctx.logger?.warn?.('dsh-win-bash: win_bash was not mounted (' + runtime.code + '): ' + runtime.message)
+    return
+  }
+  let resolved: WinBashConfig
+  try {
+    resolved = resolveConfig(config)
+  } catch (error) {
+    ctx.logger?.error?.('dsh-win-bash: ' + (error instanceof Error ? error.message : String(error)))
+    throw error
+  }
+  /**
+   * Temp directory names carry their owning pid, so startup can reclaim only directories whose owner is gone.
+   * The sweep is detached because leftover temp data must not block mounting.
+   */
+  void sweepOrphanShellTempDirs().then((sweep) => {
+    if (sweep.removed.length > 0) {
+      ctx.logger?.info?.('dsh-win-bash: reclaimed ' + sweep.removed.length.toString()
+        + ' orphaned shell temp directories left by earlier runs')
+    }
+    if (sweep.failed.length > 0) {
+      ctx.logger?.warn?.('dsh-win-bash: ' + sweep.failed.length.toString()
+        + ' orphaned shell temp directories could not be reclaimed and will be retried on the next start: '
+        + sweep.failed.join(', '))
+    }
+  }, (error: unknown) => {
+    ctx.logger?.warn?.('dsh-win-bash: the orphaned shell temp directory sweep failed: '
+      + (error instanceof Error ? error.message : String(error)))
+  })
+  // A registry refusal must not escape apply and abort host boot.
+  try {
+    registerWinBash(ctx, resolved, runtime)
+  } catch (error) {
+    ctx.logger?.error?.('dsh-win-bash: win_bash could not be registered: '
+      + (error instanceof Error ? error.message : String(error)))
+  }
+}

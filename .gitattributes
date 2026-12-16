@@ -1,0 +1,37 @@
+# 统一换行符为 LF：文本文件在仓库与工作区均使用 LF，
+# 优先级高于 core.autocrlf，Windows 检出时不再转 CRLF。
+* text=auto eol=lf
+
+# 二进制文件（git 自动检测之外的显式声明，防止被 text=auto 误判）
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.bmp binary
+*.svg binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.eot binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.tgz binary
+*.tar binary
+*.7z binary
+*.exe binary
+*.dll binary
+*.node binary
+*.wasm binary
+*.bin binary
+
+# 随包 bash 载荷：二进制不得被 text=auto 或换行转换改写，
+# MSYS 运行时的文本配置保持 LF，使 checksums.sha256 覆盖的字节在检出后不变。
+runtime/win32-x64/usr/bin/* binary
+runtime/win32-x64/usr/share/** binary
+runtime/win32-x64/licenses/* text eol=lf
+runtime/win32-x64/etc/** text eol=lf
+runtime/win32-x64/checksums.sha256 text eol=lf
