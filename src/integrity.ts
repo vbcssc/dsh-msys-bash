@@ -47,7 +47,7 @@ export function readMandatoryLabel(target: string, env: NodeJS.ProcessEnv = proc
   let scratch: string | undefined
   let aclFile: string | undefined
   try {
-    scratch = mkdtempSync(join(tmpdir(), 'dsh-win-bash-acl-'))
+    scratch = mkdtempSync(join(tmpdir(), 'dsh-msys-bash-acl-'))
     aclFile = join(scratch, 'acl-' + randomUUID().slice(0, 8) + '.txt')
     const run = spawnSync(exe, [target, '/save', aclFile], {
       windowsHide: true,

@@ -66,7 +66,7 @@ function policyReader(ctx: Context, injected: SessionPolicyReader | undefined): 
 }
 
 /**
- * Withdraw pwsh only when win_bash can serve the session: full access and a working directory.
+ * Withdraw pwsh only when msys_bash can serve the session: full access and a working directory.
  * A missing policy, session, cwd, or unknown mode stays unknown, which preserves pwsh.
  */
 function servingVerdict(read: SessionPolicyReader | undefined, session: unknown): ServingVerdict {
@@ -124,7 +124,7 @@ function visibleNames(ctx: Context, agent: unknown, denied: readonly string[]): 
   }
 }
 
-/** Call only after win_bash registers so a rejected mount never changes the host shell surface. */
+/** Call only after msys_bash registers so a rejected mount never changes the host shell surface. */
 export function installPwshReplacement(ctx: Context, options: PwshReplacementOptions = {}): void {
   // Return before every side effect on non-Windows hosts.
   if ((options.platform ?? process.platform) !== 'win32') return
@@ -172,7 +172,7 @@ export function installPwshReplacement(ctx: Context, options: PwshReplacementOpt
     try {
       dispose()
     } catch (error) {
-      warn('dsh-win-bash: the host pwsh tool could not be restored for one session ('
+      warn('dsh-msys-bash: the host pwsh tool could not be restored for one session ('
         + messageOf(error) + '); pwsh stays hidden there until the next mount.')
     }
   }
@@ -189,8 +189,8 @@ export function installPwshReplacement(ctx: Context, options: PwshReplacementOpt
     const verdict = servingVerdict(read(), record.session)
     if (verdict === 'unknown') {
       // An unreadable deployment-wide policy is reported once; pwsh deliberately stays visible.
-      warnOnce('dsh-win-bash: the sandbox policy of a session could not be resolved, so the host pwsh tool stays'
-        + ' visible beside win_bash there (win_bash refuses every call in a session whose mode is unknown).')
+      warnOnce('dsh-msys-bash: the sandbox policy of a session could not be resolved, so the host pwsh tool stays'
+        + ' visible beside msys_bash there (msys_bash refuses every call in a session whose mode is unknown).')
     }
     if (verdict !== 'serves') {
       release(scope)
@@ -202,7 +202,7 @@ export function installPwshReplacement(ctx: Context, options: PwshReplacementOpt
     if (names.length === 0) return
     const restrict = scope.ctx?.tools?.restrict
     if (typeof restrict !== 'function') {
-      warnOnce('dsh-win-bash: this deployment exposes no scoped tools view, so the host pwsh tool stays visible beside win_bash.')
+      warnOnce('dsh-msys-bash: this deployment exposes no scoped tools view, so the host pwsh tool stays visible beside msys_bash.')
       return
     }
     // Reserve before restrict() because its tools/change event can re-enter reconciliation.
@@ -212,13 +212,13 @@ export function installPwshReplacement(ctx: Context, options: PwshReplacementOpt
       dispose = restrict.call(scope.ctx?.tools, { deny: names })
     } catch (error) {
       record.dispose = undefined
-      warnOnce('dsh-win-bash: the host pwsh tool could not be withdrawn from this session ('
-        + messageOf(error) + '); pwsh stays visible beside win_bash.')
+      warnOnce('dsh-msys-bash: the host pwsh tool could not be withdrawn from this session ('
+        + messageOf(error) + '); pwsh stays visible beside msys_bash.')
       return
     }
     if (typeof dispose !== 'function') {
       record.dispose = undefined
-      warnOnce('dsh-win-bash: the tool registry did not confirm the pwsh restriction, so pwsh stays visible beside win_bash.')
+      warnOnce('dsh-msys-bash: the tool registry did not confirm the pwsh restriction, so pwsh stays visible beside msys_bash.')
       return
     }
     record.dispose = dispose as () => void
@@ -263,7 +263,7 @@ export function installPwshReplacement(ctx: Context, options: PwshReplacementOpt
     try {
       for (const agent of registry.list() ?? []) evaluate(agent as AgentScopeLike)
     } catch (error) {
-      warnOnce('dsh-win-bash: the session roster could not be read, so the host pwsh tool stays visible in sessions that were already open ('
+      warnOnce('dsh-msys-bash: the session roster could not be read, so the host pwsh tool stays visible in sessions that were already open ('
         + messageOf(error) + ').')
     }
   }
@@ -271,5 +271,5 @@ export function installPwshReplacement(ctx: Context, options: PwshReplacementOpt
   ctx.effect(() => () => {
     // Snapshot before forgetting scopes because forget mutates the map.
     for (const scope of [...watched.keys()]) forget(scope)
-  }, 'dsh-win-bash: host pwsh replacement')
+  }, 'dsh-msys-bash: host pwsh replacement')
 }

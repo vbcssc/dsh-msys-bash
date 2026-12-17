@@ -6,11 +6,11 @@ import { describe, expect, it } from 'vitest'
 import { removeShellTempDir, shellTempDir, sweepOrphanShellTempDirs } from '../src/shell.ts'
 
 function tempRoot(): string {
-  return mkdtempSync(join(tmpdir(), 'dsh-win-bash-temp-spec-'))
+  return mkdtempSync(join(tmpdir(), 'dsh-msys-bash-temp-spec-'))
 }
 
 function claimedDir(root: string, pid: number, suffix: string): string {
-  const dir = join(root, 'dsh-win-bash-' + pid.toString() + '-' + suffix)
+  const dir = join(root, 'dsh-msys-bash-' + pid.toString() + '-' + suffix)
   mkdirSync(dir, { recursive: true })
   return dir
 }
@@ -39,7 +39,7 @@ describe("a shell's private temp directory", () => {
     expect(existsSync(first)).toBe(true)
     expect(existsSync(second)).toBe(true)
     expect(first).not.toBe(second)
-    expect(basename(first)).toMatch(new RegExp('^dsh-win-bash-' + process.pid.toString() + '-[0-9a-f]{8}$'))
+    expect(basename(first)).toMatch(new RegExp('^dsh-msys-bash-' + process.pid.toString() + '-[0-9a-f]{8}$'))
     return removeShellTempDir(root)
   })
 
@@ -60,7 +60,7 @@ describe("a shell's private temp directory", () => {
 
   it('operator ending a shell whose directory is already gone gets no error', async () => {
     // Given a shell whose temp directory was already deleted, by an earlier
-    const temp = join(tempRoot(), 'dsh-win-bash-' + process.pid.toString() + '-00000000')
+    const temp = join(tempRoot(), 'dsh-msys-bash-' + process.pid.toString() + '-00000000')
     // When teardown reclaims it again,
     // Then the second attempt is a no-op rather than a failure, so a teardown
     await expect(removeShellTempDir(temp)).resolves.toBeUndefined()
@@ -99,7 +99,7 @@ describe('the orphan sweep at plugin start', () => {
     const root = tempRoot()
     const foreignDir = join(root, 'dsh-workspace-changes-abc123')
     mkdirSync(foreignDir, { recursive: true })
-    const foreignFile = join(root, 'dsh-win-bash-1234-deadbeef')
+    const foreignFile = join(root, 'dsh-msys-bash-1234-deadbeef')
     writeFileSync(foreignFile, 'not a directory')
     const unrelated = join(root, 'pip-build-42')
     mkdirSync(unrelated, { recursive: true })

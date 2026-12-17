@@ -41,7 +41,7 @@ function digest(content: string): string {
 }
 
 function tempRoot(role: string): string {
-  return mkdtempSync(join(tmpdir(), 'dsh-win-bash-integrity-' + role + '-'))
+  return mkdtempSync(join(tmpdir(), 'dsh-msys-bash-integrity-' + role + '-'))
 }
 
 function writePayload(root: string, files: Record<string, string> = FILES): void {
@@ -422,7 +422,7 @@ describe('the ancestor chain of a cache root', () => {
   it('operator inspecting a cache root gets every existing ancestor up to the volume root', () => {
     // Given a nested path whose deepest directory does not exist yet,
     const root = tempRoot('chain')
-    const nested = join(root, 'win-bash', 'runtime', 'key')
+    const nested = join(root, 'msys-bash', 'runtime', 'key')
     // When the existing ancestors are listed,
     const chain = existingAncestors(nested)
     // Then the nearest existing directory is first and the volume root last,

@@ -73,7 +73,7 @@ function provider(): SubprocessRuntime {
     },
     resolveExecutable: async () => bashPath(),
     terminalEnvironment: async () => ({ platform: 'windows' as const }),
-    spawnTerminal: () => { throw new Error('win_bash never allocates a terminal') },
+    spawnTerminal: () => { throw new Error('msys_bash never allocates a terminal') },
     get live(): ChildProcess | undefined { return live },
   } as unknown as SubprocessRuntime
 }
@@ -82,7 +82,7 @@ function provider(): SubprocessRuntime {
  * Read the Windows directory directly because MSYS rewrites $TMP into a POSIX path.
  */
 function ownTempDirs(): string[] {
-  const stem = 'dsh-win-bash-' + process.pid.toString() + '-'
+  const stem = 'dsh-msys-bash-' + process.pid.toString() + '-'
   return readdirSync(tmpdir())
     .filter(name => name.startsWith(stem))
     .map(name => join(tmpdir(), name))
@@ -96,10 +96,10 @@ describe.skipIf(!RUNNABLE)('the persistent shell over the real payload', () => {
     const shells = new ShellRegistry(provider())
     const owner = {}
     const first = await shells.run(owner, { bash: bashPath(), bin: binDir() }, process.cwd(),
-      'export WIN_BASH_MARK=kept; cd /usr/bin; pwd -W', BUDGET)
+      'export MSYS_BASH_MARK=kept; cd /usr/bin; pwd -W', BUDGET)
     // When the next call in the same session reads them back,
     const second = await shells.run(owner, { bash: bashPath(), bin: binDir() }, process.cwd(),
-      'echo "mark=$WIN_BASH_MARK"; pwd -W', BUDGET)
+      'echo "mark=$MSYS_BASH_MARK"; pwd -W', BUDGET)
     // Then both survived, which proves the two calls shared one process.
     expect(first.exitCode).toBe(0)
     expect(second.exitCode).toBe(0)

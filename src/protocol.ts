@@ -3,7 +3,7 @@
  * Per-call nonce markers prevent command output from forging its own frame boundary.
  */
 
-export const MARKER_PREFIX = '__DSH_WIN_BASH_'
+export const MARKER_PREFIX = '__DSH_MSYS_BASH_'
 
 export const MARKER_SUFFIX = '__'
 
@@ -25,8 +25,8 @@ export function buildFrame(command: string, marker: FrameMarker): string {
     ". /dev/stdin <<'" + marker.end + "'",
     command,
     marker.end,
-    '__dsh_win_bash_status=$?',
-    "printf '\\n%s%d\\n' '" + marker.end + '\' "$__dsh_win_bash_status"',
+    '__dsh_msys_bash_status=$?',
+    "printf '\\n%s%d\\n' '" + marker.end + '\' "$__dsh_msys_bash_status"',
     '',
   ].join('\n')
 }

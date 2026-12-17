@@ -15,7 +15,7 @@ interface Recorded {
 }
 
 /** Isolate DSH_HOME so mount tests never publish into the runner's real cache. */
-const HOME = mkdtempSync(join(tmpdir(), 'dsh-win-bash-mount-spec-'))
+const HOME = mkdtempSync(join(tmpdir(), 'dsh-msys-bash-mount-spec-'))
 
 beforeAll(() => {
   process.env.DSH_HOME = HOME
@@ -76,12 +76,12 @@ describe('the plugin entry surface', () => {
     // Given the entry's exported cordis identity,
     // When it is compared with the row the bundle patch declares,
     // Then they agree, so a mounted row is never ambiguous.
-    expect(name).toBe('dsh-win-bash')
+    expect(name).toBe('dsh-msys-bash')
     expect(inject).toEqual(['tools', 'subprocess'])
   })
 })
 
-describe('the win_bash platform contract', () => {
+describe('the msys_bash platform contract', () => {
   it(
     isWindowsX64
       ? 'operator on a Windows x64 host resolves the vendored shell and nothing else'
@@ -120,19 +120,19 @@ describe('the win_bash platform contract', () => {
   })
 })
 
-describe('the win_bash registration contract', () => {
+describe('the msys_bash registration contract', () => {
   const registrationIt = isWindowsX64 ? it : it.skip
 
-  registrationIt('operator on a supported host gets the win_bash tool with no preset registry present', () => {
+  registrationIt('operator on a supported host gets the msys_bash tool with no preset registry present', () => {
     const recorded = mountOn(undefined)
-    expect(recorded.tools.map(tool => tool.name)).toEqual(['win_bash'])
+    expect(recorded.tools.map(tool => tool.name)).toEqual(['msys_bash'])
     expect(recorded.serviceReads).not.toContain('agentPresets')
   })
 
   registrationIt('operator whose deployment carries a registry that would fail still gets the tool', () => {
     const registry = { list: () => { throw new Error('the roster must never be read') } }
     const recorded = mountOn(undefined, { services: { agentPresets: registry } })
-    expect(recorded.tools.map(tool => tool.name)).toEqual(['win_bash'])
+    expect(recorded.tools.map(tool => tool.name)).toEqual(['msys_bash'])
     expect(recorded.serviceReads).not.toContain('agentPresets')
   })
 
@@ -140,7 +140,7 @@ describe('the win_bash registration contract', () => {
     const legacy: Record<string, unknown> = { syncWithLiangShen: false }
     expect(() => resolveConfig(legacy as never)).not.toThrow()
     const recorded = mountOn(legacy)
-    expect(recorded.tools.map(tool => tool.name)).toEqual(['win_bash'])
+    expect(recorded.tools.map(tool => tool.name)).toEqual(['msys_bash'])
   })
 
   registrationIt('operator mounting a config the schema rejects gets no tool and one rejection', () => {

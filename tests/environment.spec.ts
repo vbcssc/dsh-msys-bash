@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { HostUnavailableError, ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { resolveConfig } from '../src/config.ts'
-import { buildWinBashTool } from '../src/tool.ts'
+import { buildMsysBashTool } from '../src/tool.ts'
 import {
   remoteBashOutcomeValidator,
   remoteEnvironmentBash,
@@ -64,7 +64,7 @@ function makeRegistry(envCtx: RemoteEnvironmentContextLike): {
   return { registry, capturedSandboxes, capturedArgvs }
 }
 
-describe('win_bash remote execution environment forwarding', () => {
+describe('msys_bash remote execution environment forwarding', () => {
   it('user runs a foreground command in a confined remote POSIX execution host without hitting local MSYS refusal', async () => {
     // Given a workspace-write session and a registered remote Linux environment
     const root = new Context()
@@ -87,12 +87,12 @@ describe('win_bash remote execution environment forwarding', () => {
 
     const localRun = vi.fn()
     const shells = { run: localRun } as unknown as ShellRegistry
-    const tool = buildWinBashTool(root, resolveConfig(undefined), { bash: 'C:\\fake\\bash.exe', bin: 'C:\\fake' }, shells)
+    const tool = buildMsysBashTool(root, resolveConfig(undefined), { bash: 'C:\\fake\\bash.exe', bin: 'C:\\fake' }, shells)
 
     try {
       expect(tool.host).toBe('bound')
 
-      // When calling win_bash with exec.host targeting the remote Linux host
+      // When calling msys_bash with exec.host targeting the remote Linux host
       const result = await tool.execute(
         { command: 'uname -s', workdir: 'sub' },
         {
@@ -120,7 +120,7 @@ describe('win_bash remote execution environment forwarding', () => {
     }
   })
 
-  it('user receives HostUnavailableError when calling win_bash remotely without ctx.execHosts', async () => {
+  it('user receives HostUnavailableError when calling msys_bash remotely without ctx.execHosts', async () => {
     // Given a host with sandboxPolicy but no execution-host service
     const root = new Context()
     class StubSandboxPolicy extends Service {
@@ -130,10 +130,10 @@ describe('win_bash remote execution environment forwarding', () => {
       }
     }
     await root.plugin(StubSandboxPolicy)
-    const tool = buildWinBashTool(root, resolveConfig(undefined), { bash: 'C:\\fake\\bash.exe', bin: 'C:\\fake' }, {} as ShellRegistry)
+    const tool = buildMsysBashTool(root, resolveConfig(undefined), { bash: 'C:\\fake\\bash.exe', bin: 'C:\\fake' }, {} as ShellRegistry)
 
     try {
-      // When calling win_bash with a remote target
+      // When calling msys_bash with a remote target
       // Then HostUnavailableError is thrown naming the target execution host
       await expect(tool.execute(
         { command: 'pwd' },
@@ -176,7 +176,7 @@ describe('win_bash remote execution environment forwarding', () => {
       define = registry.define
     }
     await root.plugin(StubEnvironments)
-    const tool = buildWinBashTool(root, resolveConfig(undefined), { bash: 'C:\\fake\\bash.exe', bin: 'C:\\fake' }, {} as ShellRegistry)
+    const tool = buildMsysBashTool(root, resolveConfig(undefined), { bash: 'C:\\fake\\bash.exe', bin: 'C:\\fake' }, {} as ShellRegistry)
 
     try {
       // When targeting a missing directory in a remote POSIX execution host
@@ -194,7 +194,7 @@ describe('win_bash remote execution environment forwarding', () => {
     }
   })
 
-  it('user starts a background remote win_bash job and receives appended stdout on completion', async () => {
+  it('user starts a background remote msys_bash job and receives appended stdout on completion', async () => {
     // Given a host with sandboxPolicy, jobs registry, and execution-host service
     const root = new Context()
     const appended: Array<{ text: string; channel?: string }> = []
@@ -202,7 +202,7 @@ describe('win_bash remote execution environment forwarding', () => {
     const jobs: JobRegistryLike = {
       start(spec: JobSpecLike) {
         const handle: JobHandleLike = {
-          id: 'win-bash-1',
+          id: 'msys-bash-1',
           append: (text, opts) => { appended.push({ text, channel: opts?.channel }) },
         }
         hooks = spec.run(handle)
@@ -236,7 +236,7 @@ describe('win_bash remote execution environment forwarding', () => {
     await root.plugin(StubSandboxPolicy)
     await root.plugin(StubJobs)
     await root.plugin(StubEnvironments)
-    const tool = buildWinBashTool(root, resolveConfig(undefined), { bash: 'C:\\fake\\bash.exe', bin: 'C:\\fake' }, {} as ShellRegistry)
+    const tool = buildMsysBashTool(root, resolveConfig(undefined), { bash: 'C:\\fake\\bash.exe', bin: 'C:\\fake' }, {} as ShellRegistry)
 
     try {
       // When launching with run_in_background: true against a remote execution host
@@ -250,7 +250,7 @@ describe('win_bash remote execution environment forwarding', () => {
       ) as { jobId?: string }
 
       // Then a job id is returned and completing the run appends stdout and settles completed
-      expect(started.jobId).toBe('win-bash-1')
+      expect(started.jobId).toBe('msys-bash-1')
       expect(typeof hooks?.cancel).toBe('function')
       const outcome = await hooks!.done
       expect(outcome).toEqual({ status: 'completed' })

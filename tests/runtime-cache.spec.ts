@@ -30,7 +30,7 @@ function digest(content: string): string {
 }
 
 function tempRoot(role: string): string {
-  return mkdtempSync(join(tmpdir(), 'dsh-win-bash-cache-spec-' + role + '-'))
+  return mkdtempSync(join(tmpdir(), 'dsh-msys-bash-cache-spec-' + role + '-'))
 }
 
 function writePayload(root: string, files: Record<string, string> = FIXTURE_FILES): void {
@@ -242,7 +242,7 @@ describe('the payload published outside the package', () => {
     // When the default cache root is resolved,
     const root = cacheRoot({ DSH_HOME: home })
     // Then the cache lives under that home, outside every node_modules tree.
-    expect(root).toBe(join(home, 'win-bash', 'runtime'))
+    expect(root).toBe(join(home, 'msys-bash', 'runtime'))
     cleanup(home)
   })
 })

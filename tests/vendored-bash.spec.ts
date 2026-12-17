@@ -15,7 +15,7 @@ interface RunOutput {
 
 function runBash(command: string, cwd: string): Promise<RunOutput> {
   return new Promise((resolve, reject) => {
-    const temp = join(tmpdir(), 'dsh-win-bash-smoke-' + Math.random().toString(36).slice(2, 8))
+    const temp = join(tmpdir(), 'dsh-msys-bash-smoke-' + Math.random().toString(36).slice(2, 8))
     mkdirSync(temp, { recursive: true })
     const child = spawn(bashPath(), ['-c', command], {
       cwd,

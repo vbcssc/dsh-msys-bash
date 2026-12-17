@@ -14,7 +14,7 @@ import {
 } from '../src/background.ts'
 import { resolveConfig } from '../src/config.ts'
 import { shellTempDir, type ShellRegistry } from '../src/shell.ts'
-import { buildWinBashTool, readJobRegistry } from '../src/tool.ts'
+import { buildMsysBashTool, readJobRegistry } from '../src/tool.ts'
 
 interface Spawned {
   readonly spec: SubprocessSpawnSpec
@@ -62,7 +62,7 @@ interface Registered {
 function fakeRegistry(options: { refuseWith?: string } = {}) {
   const registrations: Registered[] = []
   let counter = 0
-  const handle: JobHandleLike = { id: 'win-bash-1', append: () => {} }
+  const handle: JobHandleLike = { id: 'msys-bash-1', append: () => {} }
   const registry: JobRegistryLike = {
     start(spec: JobSpecLike): string {
       if (options.refuseWith !== undefined) throw new Error(options.refuseWith)
@@ -74,7 +74,7 @@ function fakeRegistry(options: { refuseWith?: string } = {}) {
       }
       registrations.push(record)
       record.hooks = spec.run(handle)
-      return 'win-bash-' + (++counter).toString()
+      return 'msys-bash-' + (++counter).toString()
     },
   }
   return { registry, registrations }
@@ -110,7 +110,7 @@ async function runBackground(
   config = resolveConfig(undefined),
   args: Record<string, unknown> = { command: 'echo bg', run_in_background: true },
 ): Promise<{ value?: Record<string, unknown>, error?: string }> {
-  const tool = buildWinBashTool(
+  const tool = buildMsysBashTool(
     context(services),
     config,
     { bash: 'C:/payload/bash.exe', bin: 'C:/payload/usr/bin' },
@@ -126,7 +126,7 @@ async function runBackground(
 describe('run_in_background availability', () => {
   it('operator on a deployment with no job registry gets no run_in_background parameter at all', () => {
     // Given a deployment that composes no job registry,
-    const tool = buildWinBashTool(
+    const tool = buildMsysBashTool(
       context(),
       resolveConfig(undefined),
       { bash: 'C:/payload/bash.exe', bin: 'C:/payload/usr/bin' },
@@ -142,7 +142,7 @@ describe('run_in_background availability', () => {
   it('operator on a deployment with a job registry gets run_in_background advertised', () => {
     // Given a deployment that composes a job registry,
     const { registry } = fakeRegistry()
-    const tool = buildWinBashTool(
+    const tool = buildMsysBashTool(
       context({ jobs: registry }),
       resolveConfig(undefined),
       { bash: 'C:/payload/bash.exe', bin: 'C:/payload/usr/bin' },
@@ -157,7 +157,7 @@ describe('run_in_background availability', () => {
   it('operator turning the switch off gets no run_in_background even with a registry present', () => {
     // Given a deployment with a registry whose row disabled the capability,
     const { registry } = fakeRegistry()
-    const tool = buildWinBashTool(
+    const tool = buildMsysBashTool(
       context({ jobs: registry }),
       resolveConfig({ enableRunInBackground: false }),
       { bash: 'C:/payload/bash.exe', bin: 'C:/payload/usr/bin' },
@@ -189,7 +189,7 @@ describe('a background call with a registry', () => {
     const { value, error } = await runBackground({ jobs: registry, subprocess: subprocess.runtime })
     // Then the call returned the job id the model collects it by, and the
     expect(error).toBeUndefined()
-    expect(value?.jobId).toBe('win-bash-1')
+    expect(value?.jobId).toBe('msys-bash-1')
     expect(registrations.map(r => r.kind)).toEqual([BACKGROUND_JOB_KIND])
     expect(registrations[0].owner).toBe('session-1')
   })
@@ -253,7 +253,7 @@ describe('a background call with a registry', () => {
     // Given a started background job,
     const { registry } = fakeRegistry()
     const subprocess = fakeSubprocess()
-    const tool = buildWinBashTool(
+    const tool = buildMsysBashTool(
       context({ jobs: registry, subprocess: subprocess.runtime }),
       resolveConfig(undefined),
       { bash: 'C:/payload/bash.exe', bin: 'C:/payload/usr/bin' },
@@ -264,7 +264,7 @@ describe('a background call with a registry', () => {
     const text = tool.output.render({ command: 'echo bg' }, value as never)
       .map(block => (block as { text: string }).text).join('')
     // Then the model is told the id and the two tools that act on it.
-    expect(text).toContain('started background job win-bash-1')
+    expect(text).toContain('started background job msys-bash-1')
     expect(text).toContain('job_output')
     expect(text).toContain('job_kill')
   })
@@ -365,7 +365,7 @@ describe('background refusal and cancellation', () => {
       stderrBytes: 1024,
     })
     // Then the id is still issued — the registry owns the record — and its
-    expect(id).toBe('win-bash-1')
+    expect(id).toBe('msys-bash-1')
     return expect(registrations[0].hooks?.done).resolves.toMatchObject({ status: 'failed' })
   })
 

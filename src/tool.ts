@@ -9,11 +9,11 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { JobRegistryLike } from './background.ts'
 import { BACKGROUND_STDERR_BYTES, BACKGROUND_STDOUT_BYTES, startBackgroundJob } from './background.ts'
-import type { WinBashConfig } from './config.ts'
-import { createRemoteWinBashRunner } from './environment.ts'
+import type { MsysBashConfig } from './config.ts'
+import { createRemoteMsysBashRunner } from './environment.ts'
 import { removeShellTempDir, shellArgv, shellEnvironment, shellTempDir, type ShellRegistry } from './shell.ts'
 
-export const WIN_BASH_TOOL = 'win_bash'
+export const MSYS_BASH_TOOL = 'msys_bash'
 
 const SANDBOX_MODES: ReadonlySet<SandboxMode> = new Set(['read-only', 'workspace-write', 'danger-full-access'])
 
@@ -30,12 +30,12 @@ interface PolicyResolver {
 function assertUnconfined(policy: SandboxExecutionPolicy): void {
   if (policy.mode === SUPPORTED_MODE) return
   throw new Error(
-    'SANDBOX_UNSUPPORTED: win_bash runs only under ' + SUPPORTED_MODE + ', and this session is in ' + policy.mode
+    'SANDBOX_UNSUPPORTED: msys_bash runs only under ' + SUPPORTED_MODE + ', and this session is in ' + policy.mode
     + ' mode. The pinned MSYS2 bash cannot start under a restricted token (it dies before main with'
     + ' NtCreateDirectoryObject 0xC0000022), so no bash command can run inside that boundary.'
     + ' Run the command with the host pwsh tool instead: it is the native shell for this platform, it IS confined, and it'
-    + ' stays on this session surface whenever win_bash cannot serve the session. win_bash is the preferred shell, not the'
-    + ' only one. Switching this session to ' + SUPPORTED_MODE + ' brings win_bash back.',
+    + ' stays on this session surface whenever msys_bash cannot serve the session. msys_bash is the preferred shell, not the'
+    + ' only one. Switching this session to ' + SUPPORTED_MODE + ' brings msys_bash back.',
   )
 }
 
@@ -57,7 +57,7 @@ export function normalizeWorkdir(path: string): string {
 export function clampTimeout(requested: number | undefined, configured: number): number {
   if (requested === undefined) return configured
   if (!Number.isSafeInteger(requested) || requested <= 0) {
-    throw new Error('win_bash: timeoutMs must be a positive whole number of milliseconds.')
+    throw new Error('msys_bash: timeoutMs must be a positive whole number of milliseconds.')
   }
   return Math.min(requested, configured)
 }
@@ -110,7 +110,7 @@ export function truncationNotice(
 ): string | undefined {
   if (!flags.truncated && !flags.lostHead && !flags.overflow) return undefined
   const parts = [
-    '[win_bash: ' + stream + ' was truncated, only the last ' + byteLength(visible).toString() + ' bytes are shown',
+    '[msys_bash: ' + stream + ' was truncated, only the last ' + byteLength(visible).toString() + ' bytes are shown',
   ]
   if (flags.lostHead || flags.truncated) parts.push('; the beginning was dropped')
   if (flags.overflow) parts.push('; a middle window was dropped by the frame watch limit')
@@ -164,22 +164,22 @@ function resolvePolicy(ctx: Context, agent: unknown): SandboxExecutionPolicy | u
   const session = (agent as { session?: unknown } | undefined)?.session
   const policy = service.resolve(session === undefined ? {} : { session })
   if (!SANDBOX_MODES.has(policy.mode) || typeof policy.workspaceRoot !== 'string') {
-    throw new Error('win_bash: the sandbox policy service returned an invalid policy; no command was started.')
+    throw new Error('msys_bash: the sandbox policy service returned an invalid policy; no command was started.')
   }
   return policy
 }
 
-export function buildWinBashTool(
+export function buildMsysBashTool(
   ctx: Context,
-  config: WinBashConfig,
+  config: MsysBashConfig,
   runtime: { bash: string, bin: string },
   shells: ShellRegistry,
 ): ToolDefinition {
   // Build the tool without run_in_background when no registry can honor it.
   const jobs = config.enableRunInBackground ? readJobRegistry(ctx) : undefined
-  const remote = createRemoteWinBashRunner(ctx)
+  const remote = createRemoteMsysBashRunner(ctx)
   return defineTool({
-    name: WIN_BASH_TOOL,
+    name: MSYS_BASH_TOOL,
     host: 'bound',
     description: config.description,
     parameters: {
@@ -187,7 +187,7 @@ export function buildWinBashTool(
         type: 'string',
         required: true,
         description:
-          "The bash command to run in this session's persistent shell. Any number of lines; the working directory and exported variables from earlier win_bash calls are still in effect.",
+          "The bash command to run in this session's persistent shell. Any number of lines; the working directory and exported variables from earlier msys_bash calls are still in effect.",
       },
       workdir: {
         type: 'string',
@@ -240,14 +240,14 @@ export function buildWinBashTool(
     async execute(args, exec) {
       const agent = exec.agent
       if (agent === undefined) {
-        throw new Error('win_bash needs an owning agent session: the persistent shell belongs to the session that calls it.')
+        throw new Error('msys_bash needs an owning agent session: the persistent shell belongs to the session that calls it.')
       }
       const policy = resolvePolicy(ctx, agent)
       if (policy === undefined) {
         throw new Error(
-          'win_bash: the deployment serves no sandbox policy service, so this command has no authoritative permission mode'
+          'msys_bash: the deployment serves no sandbox policy service, so this command has no authoritative permission mode'
           + ' and will not run. Use the host pwsh tool instead: it is the native shell for this platform and remains available'
-          + ' whenever win_bash cannot serve a call.',
+          + ' whenever msys_bash cannot serve a call.',
         )
       }
       const timeoutMs = clampTimeout(args.timeoutMs, config.timeoutMs)
@@ -258,17 +258,17 @@ export function buildWinBashTool(
         if (args.run_in_background === true) {
           if (!config.enableRunInBackground) {
             throw new Error(
-              'win_bash: run_in_background is disabled for this deployment (enableRunInBackground: false),'
+              'msys_bash: run_in_background is disabled for this deployment (enableRunInBackground: false),'
               + ' so this call was not started.',
             )
           }
           const registry = readJobRegistry(ctx)
           if (registry === undefined) {
             throw new Error(
-              'BACKGROUND_UNAVAILABLE: this deployment composes no background job registry (ctx.jobs), so win_bash cannot'
+              'BACKGROUND_UNAVAILABLE: this deployment composes no background job registry (ctx.jobs), so msys_bash cannot'
               + ' register a background command. This call was not run in the foreground instead. Run it without'
               + ' run_in_background, or start it in the background with the host pwsh tool, which is the native shell for'
-              + ' this platform and stays available whenever win_bash cannot serve a call.',
+              + ' this platform and stays available whenever msys_bash cannot serve a call.',
             )
           }
           const jobId = remote.startBackground({
@@ -297,7 +297,7 @@ export function buildWinBashTool(
 
       const cwd = sessionCwd(agent)
       if (cwd === undefined) {
-        throw new Error('win_bash needs a calling session with a working directory.')
+        throw new Error('msys_bash needs a calling session with a working directory.')
       }
       // Refuse before spawning or registering anything.
       assertUnconfined(policy)
@@ -309,17 +309,17 @@ export function buildWinBashTool(
       if (args.run_in_background === true) {
         if (!config.enableRunInBackground) {
           throw new Error(
-            'win_bash: run_in_background is disabled for this deployment (enableRunInBackground: false),'
+            'msys_bash: run_in_background is disabled for this deployment (enableRunInBackground: false),'
             + ' so this call was not started.',
           )
         }
         const registry = readJobRegistry(ctx)
         if (registry === undefined) {
           throw new Error(
-            'BACKGROUND_UNAVAILABLE: this deployment composes no background job registry (ctx.jobs), so win_bash cannot'
+            'BACKGROUND_UNAVAILABLE: this deployment composes no background job registry (ctx.jobs), so msys_bash cannot'
             + ' register a background command. This call was not run in the foreground instead. Run it without'
             + ' run_in_background, or start it in the background with the host pwsh tool, which is the native shell for'
-            + ' this platform and stays available whenever win_bash cannot serve a call.',
+            + ' this platform and stays available whenever msys_bash cannot serve a call.',
           )
         }
         const temp = shellTempDir()
@@ -370,12 +370,12 @@ export function buildWinBashTool(
           title: args.command,
           kind: 'execute' as const,
           rawInput: args.command,
-          content: [{ type: 'text' as const, text: 'background command (win_bash)' }],
+          content: [{ type: 'text' as const, text: 'background command (msys_bash)' }],
         }
       : {
           card: 'terminal' as const,
           title: args.command,
-          description: 'persistent bash (win_bash)',
+          description: 'persistent bash (msys_bash)',
         },
   })
 }

@@ -246,7 +246,7 @@ function refusalError(outcome: Exclude<RemoteBashOutcome, { kind: 'exited' }>, h
     return new ToolArgsError([`workdir "${outcome.cwd}" is not a directory in execution host "${hostId}"`])
   }
   const err = new Error(
-    `REMOTE_SHELL_UNSUPPORTED: win_bash forwards remote calls only to POSIX execution hosts; execution host "${hostId}" runs on ${outcome.platform}.`,
+    `REMOTE_SHELL_UNSUPPORTED: msys_bash forwards remote calls only to POSIX execution hosts; execution host "${hostId}" runs on ${outcome.platform}.`,
   )
   ;(err as { code?: string }).code = 'REMOTE_SHELL_UNSUPPORTED'
   return err
@@ -258,7 +258,7 @@ function formatExitedStderr(stderr: string, exitCode: number | null, signal: str
   return stderr === '' ? note : `${stderr}\n${note}`
 }
 
-export interface RemoteWinBashRunner {
+export interface RemoteMsysBashRunner {
   runForeground(input: {
     readonly target: ToolHostTarget
     readonly signal: AbortSignal
@@ -283,7 +283,7 @@ export interface RemoteWinBashRunner {
 }
 
 /** Prefer inject for registry lifecycle, but fall back to per-instance lazy lookup for synchronous host stubs. */
-export function createRemoteWinBashRunner(ctx: Context): RemoteWinBashRunner {
+export function createRemoteMsysBashRunner(ctx: Context): RemoteMsysBashRunner {
   const runners = new WeakMap<EnvironmentRegistryLike, EnvironmentRunnerLike<RemoteBashRequest, RemoteBashOutcome>>()
   let activeRegistry: EnvironmentRegistryLike | undefined
 
@@ -308,7 +308,7 @@ export function createRemoteWinBashRunner(ctx: Context): RemoteWinBashRunner {
       activeRegistry = reg
       scoped.effect(() => () => {
         if (activeRegistry === reg) activeRegistry = undefined
-      }, 'dsh-win-bash: remote execution-host runner')
+      }, 'dsh-msys-bash: remote execution-host runner')
     })
   }
 

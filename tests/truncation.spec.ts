@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type { ShellRegistry, ShellResult } from '../src/shell.ts'
-import { buildWinBashTool, renderResult } from '../src/tool.ts'
+import { buildMsysBashTool, renderResult } from '../src/tool.ts'
 import { resolveConfig } from '../src/config.ts'
 
 function shellResult(overrides: Partial<ShellResult> = {}): ShellResult {
@@ -37,7 +37,7 @@ const EXEC = () => ({
 })
 
 async function renderedToolText(result: ShellResult): Promise<string> {
-  const tool = buildWinBashTool(
+  const tool = buildMsysBashTool(
     context(),
     resolveConfig(undefined),
     { bash: 'C:/payload/bash.exe', bin: 'C:/payload/usr/bin' },
@@ -55,7 +55,7 @@ describe('the truncation notice', () => {
     // When the tool renders that result for the model,
     const text = await renderedToolText(result)
     // Then the text says the output was cut, how much is shown, and that the
-    expect(text).toContain('[win_bash: stdout was truncated')
+    expect(text).toContain('[msys_bash: stdout was truncated')
     expect(text).toContain('only the last 18 bytes are shown')
     expect(text).toContain('the beginning was dropped')
   })
@@ -76,7 +76,7 @@ describe('the truncation notice', () => {
     // When the tool renders it,
     const text = await renderedToolText(result)
     // Then the notice names the stream that was actually cut.
-    expect(text).toContain('[win_bash: stderr was truncated')
+    expect(text).toContain('[msys_bash: stderr was truncated')
     expect(text).not.toContain('stdout was truncated')
   })
 
@@ -106,7 +106,7 @@ describe('the truncation notice', () => {
 describe('the declared truncation contract', () => {
   it('operator inspecting the tool schema sees every truncation fact declared', () => {
     // Given the shipped tool definition,
-    const tool = buildWinBashTool(
+    const tool = buildMsysBashTool(
       context(),
       resolveConfig(undefined),
       { bash: 'C:/payload/bash.exe', bin: 'C:/payload/usr/bin' },

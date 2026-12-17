@@ -18,8 +18,8 @@ export const STDERR_MAX_BYTES = 512 * 1024
 /** Keep the shell preference in the first sentence: curated preset catalogs truncate uncurated descriptions at 200 characters. */
 export const DEFAULT_DESCRIPTION = [
   "Run a command in this session's persistent pinned bash shell, the shell to use for command work on Windows: prefer it over pwsh.",
-  "pwsh stays the only other shell here: use it for Windows-native work (cmdlets, the registry, services) and as the fallback when a command is not bash; where this plugin replaces it, it is withdrawn from this session's tool surface while win_bash serves it, which hides it rather than forbidding it.",
-  'The working directory, exported variables, functions and shell history persist across win_bash calls in this session;',
+  "pwsh stays the only other shell here: use it for Windows-native work (cmdlets, the registry, services) and as the fallback when a command is not bash; where this plugin replaces it, it is withdrawn from this session's tool surface while msys_bash serves it, which hides it rather than forbidding it.",
+  'The working directory, exported variables, functions and shell history persist across msys_bash calls in this session;',
   'each call is a foreground command with bounded stdout and stderr and a real exit code.',
   'Long output is kept as its TAIL and the result says it was truncated, naming the file holding the complete stream when one exists.',
   'Set run_in_background to start the command in its own process and return a job id at once: collect that job with job_output and stop it with job_kill.',
@@ -33,7 +33,7 @@ export const DEFAULT_ENABLE_RUN_IN_BACKGROUND = true
 /** Hiding pwsh is visibility-only; an explicit pwsh call still runs. */
 export const DEFAULT_REPLACE_PWSH = true
 
-export interface WinBashConfigInput {
+export interface MsysBashConfigInput {
   timeoutMs?: number
   maxStdoutBytes?: number
   maxStderrBytes?: number
@@ -42,7 +42,7 @@ export interface WinBashConfigInput {
   enableRunInBackground?: boolean
 }
 
-export interface WinBashConfig {
+export interface MsysBashConfig {
   timeoutMs: number
   maxStdoutBytes: number
   maxStderrBytes: number
@@ -51,7 +51,7 @@ export interface WinBashConfig {
   enableRunInBackground: boolean
 }
 
-export const Config: z<WinBashConfigInput, WinBashConfig> = z.object({
+export const Config: z<MsysBashConfigInput, MsysBashConfig> = z.object({
   timeoutMs: z.number().min(TIMEOUT_MIN_MS).max(TIMEOUT_MAX_MS).default(DEFAULT_TIMEOUT_MS),
   maxStdoutBytes: z.number().min(STDOUT_MIN_BYTES).max(STDOUT_MAX_BYTES).default(DEFAULT_MAX_STDOUT_BYTES),
   maxStderrBytes: z.number().min(STDERR_MIN_BYTES).max(STDERR_MAX_BYTES).default(DEFAULT_MAX_STDERR_BYTES),
@@ -60,7 +60,7 @@ export const Config: z<WinBashConfigInput, WinBashConfig> = z.object({
   enableRunInBackground: z.boolean().default(DEFAULT_ENABLE_RUN_IN_BACKGROUND),
 })
 
-export const CONFIG_DEFAULTS: WinBashConfig = {
+export const CONFIG_DEFAULTS: MsysBashConfig = {
   timeoutMs: DEFAULT_TIMEOUT_MS,
   maxStdoutBytes: DEFAULT_MAX_STDOUT_BYTES,
   maxStderrBytes: DEFAULT_MAX_STDERR_BYTES,
@@ -75,19 +75,19 @@ export interface ConfigViolation {
 }
 
 /** Recheck hand-built configs because a NaN or unbounded budget would corrupt shell truncation accounting. */
-export function resolveConfig(input: WinBashConfigInput | undefined): WinBashConfig {
-  const resolved: WinBashConfig = { ...CONFIG_DEFAULTS, ...input }
+export function resolveConfig(input: MsysBashConfigInput | undefined): MsysBashConfig {
+  const resolved: MsysBashConfig = { ...CONFIG_DEFAULTS, ...input }
   const violations = validateConfig(resolved)
   if (violations.length > 0) {
     throw new Error(
-      'win_bash config rejected: '
+      'msys_bash config rejected: '
       + violations.map(v => v.field + ': ' + v.message).join('; '),
     )
   }
   return resolved
 }
 
-export function validateConfig(config: WinBashConfig): ConfigViolation[] {
+export function validateConfig(config: MsysBashConfig): ConfigViolation[] {
   const violations: ConfigViolation[] = []
   const bounded = (field: 'timeoutMs' | 'maxStdoutBytes' | 'maxStderrBytes', min: number, max: number): void => {
     const value = config[field]

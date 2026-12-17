@@ -1,6 +1,6 @@
 {
-  "name": "@linxin666/dsh-win-bash",
-  "description": "Pinned private bash for Windows x64 DSH sessions: one persistent bash process per session behind the win_bash tool, carrying a digested Git for Windows MinGit payload and no PATH fallback.",
+  "name": "@linxin666/dsh-msys-bash",
+  "description": "Pinned private bash for Windows x64 DSH sessions: one persistent bash process per session behind the msys_bash tool, carrying a digested Git for Windows MinGit payload and no PATH fallback.",
   "version": "0.4.27",
   "icon": "icon.svg",
   "type": "module",
@@ -68,6 +68,6 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/vbcssc/dsh-win-bash.git"
+    "url": "https://github.com/vbcssc/dsh-msys-bash.git"
   }
 }

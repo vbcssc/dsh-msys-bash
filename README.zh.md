@@ -1,9 +1,9 @@
-# @linxin666/dsh-win-bash
+# @linxin666/dsh-msys-bash
 
 [English](README.md) | 中文
 
 为 Windows x64 的 DSH 会话提供「钉死版本 + 摘要的私有 bash」。插件随包携带自己的
-Git for Windows MinGit 载荷，在 `win_bash` 工具背后为每个会话维持一个持久 bash 进程，
+Git for Windows MinGit 载荷，在 `msys_bash` 工具背后为每个会话维持一个持久 bash 进程，
 且绝不回退到 `PATH` 上找到的 bash。
 
 ## 为什么需要它
@@ -18,7 +18,7 @@ shell 必须持久，因为 shell 是有状态的：一条命令 `cd` 过、expo
 
 ## 是什么
 
-- 只注册一个模型可见工具 `win_bash`。名字刻意不叫 `bash`：宿主本来就挂了自家的
+- 只注册一个模型可见工具 `msys_bash`。名字刻意不叫 `bash`：宿主本来就挂了自家的
   bash 系工具，同名要么覆盖别人、要么被别人覆盖，两种都是静默的。
 - 每个会话维持一个持久 `bash -s` 进程。当前目录、导出的变量、函数、别名和 shell
   历史在该会话的多次调用之间保留，且不与其它会话共享。
@@ -38,7 +38,7 @@ shell 必须持久，因为 shell 是有状态的：一条命令 `cd` 过、expo
 - 为每个 shell 显式提供 `HOME`：保留宿主已有值，缺失时使用 Node 返回的 Unicode 用户目录，避免非 ASCII Windows 用户目录经过 MSYS 的 ANSI 推导而损坏。
 - 工具注册之前先按 SHA256 清单校验随包载荷，并把校验过的副本发布到 DSH home
   下；摘要不匹配即拒绝挂载，且每个 shell 都从该副本启动，而不是从包目录启动。
-- `win_bash` 注册期间，把宿主自带的 `pwsh` 工具从会话的模型可见面上替换掉，
+- `msys_bash` 注册期间，把宿主自带的 `pwsh` 工具从会话的模型可见面上替换掉，
   使命令工作落到 bash，而不是落到模型本来就更熟的那个 shell。见
   [该用哪个 shell](#该用哪个-shell)。
 
@@ -49,26 +49,26 @@ schema 渲染本行的配置表单。
 
 本包安装的是一个优先阶梯，而且是一条 Windows 阶梯：
 
-1. **`win_bash`** 承担命令工作。它是钉死版本的 MSYS2 bash，状态跨调用保留，
+1. **`msys_bash`** 承担命令工作。它是钉死版本的 MSYS2 bash，状态跨调用保留，
    模型写什么方言，跑的就是什么方言。
 2. **`pwsh`** 承担只有 PowerShell 才做的 Windows 原生工作——cmdlet、注册表、
    Windows 服务——并作为命令不是 bash 时的退路。它由宿主解析：装了 PowerShell 7
    的机器就是 `pwsh`，没装的则是平台自带的 Windows PowerShell。本包不携带任何
    PowerShell 载荷。
 
-`win_bash` 注册期间，本插件把 `pwsh` 从会话的工具面上撤下——这正是第一级能站住
+`msys_bash` 注册期间，本插件把 `pwsh` 从会话的工具面上撤下——这正是第一级能站住
 的原因：同时看得见两个 shell 的模型会选自己本来就熟的那个，而工具 schema 里没有
-任何东西能推翻这个习惯。效果就是「会话里只列出一个 shell」，因此 `win_bash` 描述里
+任何东西能推翻这个习惯。效果就是「会话里只列出一个 shell」，因此 `msys_bash` 描述里
 的记法是「隐藏它而不是禁止它」。
 
 - **只管可见性。** 模型刻意发起的 `pwsh` 调用照常执行：这里没有执行层守卫，也没有
   pre-execute 拒绝——直接把退路那一级拿掉，等于用能力损失换取一个偏好。
 - **按会话生效，绝不进程级。** 撤下是本插件所服务会话上的作用域工具限制；同一部署
   里的其它部分保留自己组合出来的面。
-- **只在 `win_bash` 真的挂载成功时。** 载荷校验失败、非 Windows 宿主，或行里写了
+- **只在 `msys_bash` 真的挂载成功时。** 载荷校验失败、非 Windows 宿主，或行里写了
   `replacePwsh: false`，都会让 `pwsh` 原封不动。对最终没有替代 shell 的部署再
   撤掉它唯一可用的 shell，会让会话两个都没有。
-- **仅 Windows。** POSIX 上宿主 shell 是 bash，win_bash 不挂载，这套逻辑不产生任何
+- **仅 Windows。** POSIX 上宿主 shell 是 bash，msys_bash 不挂载，这套逻辑不产生任何
   限制、监听器或副作用。
 - **可逆。** 每条限制都会在对应会话销毁时、以及插件卸载时被解除，且逐个隔离回调。
 
@@ -81,7 +81,7 @@ schema 渲染本行的配置表单。
 插件行。
 
 非 Windows x64 的宿主、或校验失败的载荷，会用一行警告拒绝挂载；非法配置会在注册
-之前被拒绝。三者都只让 `win_bash` 不予注册，绝不挂载一个每次调用都会失败的工具。
+之前被拒绝。三者都只让 `msys_bash` 不予注册，绝不挂载一个每次调用都会失败的工具。
 
 ## 安装
 
@@ -126,7 +126,7 @@ bundle patch 把本包的行在非 Windows 宿主上标为 disabled，因此 POS
 某条流被截断时，模型可见文本末尾会多出一行，例如：
 
 ```text
-[win_bash: stdout was truncated, only the last 131072 bytes are shown; the beginning was dropped; a middle window was dropped by the frame watch limit]
+[msys_bash: stdout was truncated, only the last 131072 bytes are shown; the beginning was dropped; a middle window was dropped by the frame watch limit]
 ```
 
 ## 后台命令
@@ -174,7 +174,7 @@ pipe, Win32 error 5`）。同一 runner 下 `cmd.exe`、`node.exe`、`powershell
 拒绝才是诚实的答案，而不是保守的答案：一个每条命令都在 `main` 之前死掉的 shell，会被
 报告成「跑在某个边界内」，而那个边界从未真正拦住任何命令。
 
-**win_bash 是首选 shell，不是唯一 shell。** 它服务不了某个会话时，就退到该平台的原生
+**msys_bash 是首选 shell，不是唯一 shell。** 它服务不了某个会话时，就退到该平台的原生
 shell 工具：受限会话里的 pwsh 会被保留在工具面上（见 `src/pwsh-replacement.ts`），
 每一条拒绝与失败信息也都会指明这个去处，避免模型反复重试一个不会恢复的 shell。
 
@@ -182,7 +182,7 @@ shell 工具：受限会话里的 pwsh 会被保留在工具面上（见 `src/pw
 
 ### 远端执行宿主（`0.3.0-rc.2+`）
 
-`win_bash` 声明 `host: 'bound'`。当调用指向远端执行宿主（`exec.host !== undefined`）
+`msys_bash` 声明 `host: 'bound'`。当调用指向远端执行宿主（`exec.host !== undefined`）
 时，工具**不会**触碰本地 MSYS2 进程：它会解析调用会话的有效沙箱策略，经
 `remoteSandboxPolicy` 转换后，通过可选的 `ctx.execHosts` 服务将命令作为自包含的
 `/usr/bin/env bash -c` 调用转发至远端 daemon（同时支持前台与经 `ctx.jobs` 管理的
@@ -209,22 +209,22 @@ shell、其 userland 以及精确的 DLL 闭包。同一 release 的两份资产
 
 真正运行的是副本，不是包内那棵树。Windows 不允许 rename 一个运行中的可执行文件
 所在的目录，而 pnpm 导入包正是用 rename 把 staging 目录换成目标目录，所以从
-`node_modules/@linxin666/dsh-win-bash` 里起的 shell，会让此后每次更新或卸载本包
+`node_modules/@linxin666/dsh-msys-bash` 里起的 shell，会让此后每次更新或卸载本包
 都报 `ERR_PNPM_EPERM`，直到它停下。副本发布在
-`<DSH_HOME>/win-bash/runtime/<载荷键>`，键由 checksums 清单导出：只改 JavaScript
+`<DSH_HOME>/msys-bash/runtime/<载荷键>`，键由 checksums 清单导出：只改 JavaScript
 的发布会复用已有副本，字节与清单不符的副本会在运行之前被重建，独立的 `DSH_HOME`
 得到自己的缓存。副本写不出来时，改由校验过的包内树运行，并有一条警告说明这一点。
 
 清单匹配还不足以让副本「可以运行」。Windows 强制性完整性标签在文件的安全描述符里，
 不在字节里：数据树带可继承的 Low 标签时，复制出的 `bash.exe` 也带 Low 标签，于是
 Windows 即使从 Medium runner 启动也会得到 Low 完整性进程，写不了普通 Medium 工作区与
-临时目录。因此 `win_bash` 在复用副本前、发布副本前、以及发布之后，都会通过 Windows
+临时目录。因此 `msys_bash` 在复用副本前、发布副本前、以及发布之后，都会通过 Windows
 `icacls` 的 SDDL 输出核验目录链与 `bash.exe` 的强制性完整性标签。带 Low/Untrusted
 标签的树不复用、不执行；载荷改为发布到隔离的每用户缓存根（仍在包外），旧 Low 缓存
 因此被弃用，不会在重启或更新后靠哈希匹配继续存活。这里只读取元数据：不改任何标签、
 DACL 或令牌，也不要求用户降低工作区标签、修改沙箱策略或提权运行 DSH。没有安全候选
 根时，改由校验过的包内树运行并给出明确警告；只有连包内映像都带 Low 标签，才以
-`unsafe-integrity` 拒绝挂载并指明 `pwsh` 退路。可用 `DSH_WIN_BASH_RUNTIME_HOME`
+`unsafe-integrity` 拒绝挂载并指明 `pwsh` 退路。可用 `DSH_MSYS_BASH_RUNTIME_HOME`
 覆盖隔离缓存根的父目录。
 
 ## 已知限制
@@ -239,7 +239,7 @@ DACL 或令牌，也不要求用户降低工作区标签、修改沙箱策略或
   字节，以及在 provider 留下 spill 文件时完整流在哪里。
 - 后台任务是「一个进程执行一条命令」：任务之间没有持久状态，也不能由正在跑的前台调用
   「升级」而来（前台调用到达 `timeoutMs` 时仍然会停掉它的 shell）。
-- 发布的载荷通常位于 `<DSH_HOME>/win-bash/runtime/`；当该数据树带 Low 标签时，
+- 发布的载荷通常位于 `<DSH_HOME>/msys-bash/runtime/`；当该数据树带 Low 标签时，
   改放在隔离的每用户缓存根。每一份不同的载荷在那里保留一个目录（约 16 MiB），DSH
   停止时可以安全删除它：下一次挂载会重新发布。
 

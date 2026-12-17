@@ -7,7 +7,7 @@ import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type { SubprocessHandle, SubprocessRuntime, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { resolveConfig } from '../src/config.ts'
 import { ShellRegistry } from '../src/shell.ts'
-import { buildWinBashTool } from '../src/tool.ts'
+import { buildMsysBashTool } from '../src/tool.ts'
 
 const RUNTIME = { bash: 'C:/payload/bash.exe', bin: 'C:/payload/usr/bin' }
 
@@ -41,7 +41,7 @@ function recordingJobs() {
     registry: {
       start: (spec: unknown) => {
         started.push(spec)
-        return 'win-bash-1'
+        return 'msys-bash-1'
       },
     },
   }
@@ -113,7 +113,7 @@ describe('the sandbox mode declaration', () => {
     // Given a session the user restricted to read-only,
     const subprocess = recordingSubprocess()
     const shells = new ShellRegistry(subprocess.runtime)
-    const tool = buildWinBashTool(
+    const tool = buildMsysBashTool(
       context({ mode: 'read-only', subprocess: subprocess.runtime }),
       resolveConfig(undefined),
       RUNTIME,
@@ -132,7 +132,7 @@ describe('the sandbox mode declaration', () => {
     // Given a session in the other restricted mode,
     const subprocess = recordingSubprocess()
     const shells = new ShellRegistry(subprocess.runtime)
-    const tool = buildWinBashTool(
+    const tool = buildMsysBashTool(
       context({ mode: 'workspace-write', subprocess: subprocess.runtime }),
       resolveConfig(undefined),
       RUNTIME,
@@ -151,7 +151,7 @@ describe('the sandbox mode declaration', () => {
     // Given the one mode this tool supports,
     const subprocess = recordingSubprocess()
     const shells = new ShellRegistry(subprocess.runtime)
-    const tool = buildWinBashTool(
+    const tool = buildMsysBashTool(
       context({ mode: 'danger-full-access', subprocess: subprocess.runtime }),
       resolveConfig(undefined),
       RUNTIME,
@@ -172,7 +172,7 @@ describe('the sandbox mode declaration', () => {
       sessionOverride: 'read-only',
       subprocess: subprocess.runtime,
     })
-    const tool = buildWinBashTool(contextUnderTest, resolveConfig(undefined), RUNTIME, shells)
+    const tool = buildMsysBashTool(contextUnderTest, resolveConfig(undefined), RUNTIME, shells)
     // When the model runs a foreground command,
     const message = await foregroundOutcome(tool, shells)
     // Then the session's own mode decided, so a session the user restricted
@@ -188,7 +188,7 @@ describe('the sandbox mode declaration', () => {
     const subprocess = recordingSubprocess()
     let ticks = 0
     const shells = new ShellRegistry(subprocess.runtime, () => (ticks += 20_000))
-    const tool = buildWinBashTool(
+    const tool = buildMsysBashTool(
       context({ mode: 'danger-full-access', subprocess: subprocess.runtime }),
       resolveConfig(undefined),
       RUNTIME,
@@ -211,7 +211,7 @@ describe('the sandbox mode declaration', () => {
     // Given a registered job registry and a restricted session,
     const subprocess = recordingSubprocess()
     const jobs = recordingJobs()
-    const tool = buildWinBashTool(
+    const tool = buildMsysBashTool(
       context({ mode: 'read-only', subprocess: subprocess.runtime, jobs: jobs.registry }),
       resolveConfig(undefined),
       RUNTIME,

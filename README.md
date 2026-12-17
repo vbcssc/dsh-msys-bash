@@ -1,10 +1,10 @@
-# @linxin666/dsh-win-bash
+# @linxin666/dsh-msys-bash
 
 English | [中文](README.zh.md)
 
 A pinned, private bash for Windows x64 DSH sessions. The plugin ships its own
 Git for Windows MinGit payload, keeps one persistent bash process per session
-behind the `win_bash` tool, and never falls back to a bash found on `PATH`.
+behind the `msys_bash` tool, and never falls back to a bash found on `PATH`.
 
 ## Why
 
@@ -21,7 +21,7 @@ session is what makes that true.
 
 ## What it does
 
-- Registers ONE model-facing tool, `win_bash`. The name is deliberately not
+- Registers ONE model-facing tool, `msys_bash`. The name is deliberately not
   `bash`: the host already mounts its own bash-family tools, and sharing a
   name would replace or be replaced, silently either way.
 - Keeps one persistent `bash -s` process per calling session. The working
@@ -53,7 +53,7 @@ session is what makes that true.
   mismatch refuses the mount, and every shell runs from that copy rather than
   from the package directory.
 - Replaces the host's own `pwsh` tool on the session's model-facing surface
-  while `win_bash` is registered, so command work goes to bash instead of to
+  while `msys_bash` is registered, so command work goes to bash instead of to
   the shell a model already knows. See [Which shell to use](#which-shell-to-use).
 
 It adds no settings section, no HTTP route and no browser half: the Host
@@ -63,7 +63,7 @@ renders this row's configuration form from the plugin's own Config schema.
 
 The preference this plugin installs is a ladder, and it is a Windows ladder:
 
-1. **`win_bash`** for command work. It is the pinned MSYS2 bash, its state
+1. **`msys_bash`** for command work. It is the pinned MSYS2 bash, its state
    survives across calls, and the dialect a model writes for it is the dialect
    that runs.
 2. **`pwsh`** for the Windows-native work only PowerShell does - cmdlets, the
@@ -72,11 +72,11 @@ The preference this plugin installs is a ladder, and it is a Windows ladder:
    and one without gets the Windows PowerShell the platform ships. This package
    carries no PowerShell payload of its own.
 
-While `win_bash` is registered, this plugin withdraws `pwsh` from the
+While `msys_bash` is registered, this plugin withdraws `pwsh` from the
 session's tool surface, which is what makes the first rung stick: a model that
 can see both shells picks the one it already knows, and nothing in a tool
 schema outvotes that habit. The effect is exactly that - a session with one
-listed shell - so the mnemonic the `win_bash` description carries is
+listed shell - so the mnemonic the `msys_bash` description carries is
 "hides it rather than forbidding it".
 
 - **Visibility only.** A `pwsh` call a model makes deliberately still runs.
@@ -85,12 +85,12 @@ listed shell - so the mnemonic the `win_bash` description carries is
 - **Per session, never process-wide.** The withdrawal is a scoped tool
   restriction on the sessions this plugin serves. Anything else in the same
   deployment keeps the surface it composed.
-- **Only while `win_bash` is actually mounted.** A payload that fails
+- **Only while `msys_bash` is actually mounted.** A payload that fails
   verification, a non-Windows host, or a row with `replacePwsh: false` leaves
   `pwsh` exactly where it was. Withdrawing the only usable shell of a
   deployment that ends up with no replacement shell would leave the session
   with neither.
-- **Windows only.** On POSIX the host shell is bash, win_bash does not mount,
+- **Windows only.** On POSIX the host shell is bash, msys_bash does not mount,
   and this logic produces no restriction, no listener and no effect at all.
 - **Reversible.** Every restriction is lifted when its session is disposed and
   when the plugin unloads, one isolated callback at a time.
@@ -102,7 +102,7 @@ preference with the tool description alone.
 
 The tool registers on any supported Windows x64 host once the vendored payload verifies against its manifest and the row's configuration resolves. Availability follows the platform, the shipped payload and the configuration alone — no preset needs to be declared and no other plugin row needs to be enabled.
 
-A host that is not Windows x64, or a payload that fails verification, refuses the mount with one warning line, and an invalid configuration is rejected before registration. Each leaves `win_bash` unregistered rather than mounting a tool whose every call would fail.
+A host that is not Windows x64, or a payload that fails verification, refuses the mount with one warning line, and an invalid configuration is rejected before registration. Each leaves `msys_bash` unregistered rather than mounting a tool whose every call would fail.
 
 ## Install
 
@@ -148,7 +148,7 @@ truncation facts for both streams (`stdoutTruncated`, `stderrTruncated`,
 When a stream was cut, the model-facing text ends with a line such as:
 
 ```text
-[win_bash: stdout was truncated, only the last 131072 bytes are shown; the beginning was dropped; a middle window was dropped by the frame watch limit]
+[msys_bash: stdout was truncated, only the last 131072 bytes are shown; the beginning was dropped; a middle window was dropped by the frame watch limit]
 ```
 
 ## Background commands
@@ -214,7 +214,7 @@ This tool offers no per-call escalation argument.
 
 ### Remote execution hosts (`0.3.0-rc.2+`)
 
-`win_bash` declares `host: 'bound'`. When a session targets a remote execution host
+`msys_bash` declares `host: 'bound'`. When a session targets a remote execution host
 (`exec.host !== undefined`), the tool does **not** touch the local MSYS2 shell: it
 resolves the session's sandbox policy, converts it via `remoteSandboxPolicy`, and
 forwards the command through the optional `ctx.execHosts` registry as a
@@ -247,9 +247,9 @@ digests, the curation rules, the payload inventory and the license mapping.
 The tree that runs is a copy, not the packaged one. Windows refuses to rename a
 directory that holds a running executable, and pnpm imports a package by
 renaming a staging directory over it, so a shell started inside
-`node_modules/@linxin666/dsh-win-bash` makes every later update or uninstall of
+`node_modules/@linxin666/dsh-msys-bash` makes every later update or uninstall of
 this package fail with `ERR_PNPM_EPERM` while it runs. The copy is published at
-`<DSH_HOME>/win-bash/runtime/<payload key>`, where the key comes from the
+`<DSH_HOME>/msys-bash/runtime/<payload key>`, where the key comes from the
 checksums manifest: a release that changes only JavaScript reuses the copy
 already there, a copy whose bytes disagree with the manifest is rebuilt before
 anything runs, and an isolated `DSH_HOME` gets its own cache. When that copy
@@ -262,7 +262,7 @@ bytes: a data tree carrying an inheritable Low label gives the copied
 `bash.exe` a Low label, and Windows then starts a Low-integrity process even
 from a Medium runner. That process cannot write an ordinary Medium workspace or
 temp directory. Before a copy is reused, before one is published, and again
-after publication, `win_bash` reads the mandatory labels of the directory chain
+after publication, `msys_bash` reads the mandatory labels of the directory chain
 and of `bash.exe` through the Windows `icacls` SDDL output. A Low or Untrusted
 tree is never reused and never spawned from; the payload is published into an
 isolated per-user cache root instead (still outside the package), so a stale Low
@@ -272,7 +272,7 @@ asks the user to lower a workspace label, change the sandbox policy or run DSH
 elevated. If no safe cache root exists, the verified packaged tree runs with an
 explicit warning; only when even that image is labelled Low does the mount fail
 with `unsafe-integrity` and name the `pwsh` fallback. Set
-`DSH_WIN_BASH_RUNTIME_HOME` to override the isolated cache root's parent.
+`DSH_MSYS_BASH_RUNTIME_HOME` to override the isolated cache root's parent.
 
 ## Known limitations
 
@@ -288,7 +288,7 @@ with `unsafe-integrity` and name the `pwsh` fallback. Set
 - A background job is one command in one process: it has no persistent state
   across jobs, and it cannot be promoted from a running foreground call
   (a foreground call that hits `timeoutMs` still stops its shell).
-- The published payload normally lives under `<DSH_HOME>/win-bash/runtime/`,
+- The published payload normally lives under `<DSH_HOME>/msys-bash/runtime/`,
   and in the isolated per-user cache root when that data tree is labelled Low.
   Each distinct payload keeps one directory there, about 16 MiB, and such a
   directory can be deleted while DSH is stopped: the next mount publishes it

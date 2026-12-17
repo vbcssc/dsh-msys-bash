@@ -6,8 +6,8 @@
 import type { SubprocessHandle, SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
 import { DEFAULT_SPILL_BYTES, GRACE_MS, SHELL_STDERR_CAPTURE_BYTES, removeShellTempDir } from './shell.ts'
 
-/** Namespace registry ids so win_bash jobs cannot collide with host bash jobs. */
-export const BACKGROUND_JOB_KIND = 'win-bash'
+/** Namespace registry ids so msys_bash jobs cannot collide with host bash jobs. */
+export const BACKGROUND_JOB_KIND = 'msys-bash'
 
 export interface JobSourceReadLike {
   readonly text: string

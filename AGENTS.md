@@ -1,8 +1,8 @@
-# AGENTS.md - dsh-win-bash
+# AGENTS.md - dsh-msys-bash
 
-DSH web GUI 插件 dsh-win-bash。本仓库 2026-12-17 从 dsh-web monorepo 的
-packages/dsh-win-bash 独立而来，是 win_bash 插件的唯一事实源；dsh-web 侧的聚合行
-（web-ui-win-bash）已停用，避免与独立安装的同名工具冲突。包级规则：只写本包特有约定。
+DSH web GUI 插件 dsh-msys-bash。本仓库 2026-12-17 从 dsh-web monorepo 的
+packages/dsh-win-bash 独立而来，是 msys_bash 插件的唯一事实源；dsh-web 侧的聚合行
+（web-ui-win-bash）已停用，shell 职责由本包独立承担。包级规则：只写本包特有约定。
 
 ## 本包要点
 
@@ -11,22 +11,22 @@ packages/dsh-win-bash 独立而来，是 win_bash 插件的唯一事实源；dsh
   `src/config.ts`，以及 `src/dsh-home.ts`（sync-shared 生成的同步副本，禁止手改）。
   没有 `src/client/`，因此 `tsdown.config.ts` 只构建 Node 半区；`dsh.client` 不声明。
 - **可用性只跟随平台、载荷与配置**：`apply()` 在随包载荷通过 `prepareRuntime` 校验、
-  配置经 `resolveConfig` 通过之后，直接 `registerWinBash` 注册工具；不查询任何 agent-preset
+  配置经 `resolveConfig` 通过之后，直接 `registerMsysBash` 注册工具；不查询任何 agent-preset
   注册表，也不要求 dsh-liangshen 插件行或预设处于启用/声明状态。平台不支持（非 Windows x64）
   或载荷校验失败即拒绝挂载，配置非法即抛错。
 - **注册失败被捕获记 error，不逃逸**：`apply()` 同步注册；工具注册失败经 try/catch 捕获并
-  记 error 日志，不得从 apply 逃逸成未处理拒绝、拖垮宿主启动。`registerWinBash` 内部经
+  记 error 日志，不得从 apply 逃逸成未处理拒绝、拖垮宿主启动。`registerMsysBash` 内部经
   `ctx.effect` 持有工具注册与 shell 生命周期，卸载时先注销工具再 `disposeAll` 回收 shell，
   不留注册泄漏。
 - **遗留配置键被忽略**：旧 profile 行若仍带 `syncWithLiangShen`，schema 不再声明该键，
   `resolveConfig` 忽略它且不抛错，工具照常注册。
-- **工具名固定 `win_bash`，行 id 固定 `dsh-win-bash`**，且行的 `name` 恰好等于包名。
+- **工具名固定 `msys_bash`，行 id 固定 `dsh-msys-bash`**，且行的 `name` 恰好等于包名。
   改名会撞上宿主自带的 `bash`/`pwsh` 行，或让 loader 静默丢弃同行 id 的其它行
   （行 id 纪律见原 monorepo 的 packages/AGENTS.md）。
 - **随包载荷不许回退**：shell 只按绝对路径从校验过的载荷树解析，绝不查 `PATH`。
   任何「顺手用系统 Git 的 bash」的改动都违反本包存在的理由。
 - **运行时那棵树必须在包外**：`prepareRuntime` 先校验包内 `runtime/win32-x64`，再把副本
-  发布到 `$DSH_HOME/win-bash/runtime/<载荷键>`（键 = 清单里 path 与摘要的摘要），并从
+  发布到 `$DSH_HOME/msys-bash/runtime/<载荷键>`（键 = 清单里 path 与摘要的摘要），并从
   该副本 spawn。常驻 bash 一旦跑在包目录里，pnpm 覆盖安装时的 rename 就会失败
   （`ERR_PNPM_EPERM`），更新与卸载都得先停宿主——这正是本包不能退回包内执行的原因。
   副本按内容寻址：只改 JavaScript 的发布复用已有副本，校验不过的副本先重建再运行——
@@ -48,11 +48,11 @@ packages/dsh-win-bash 独立而来，是 win_bash 插件的唯一事实源；dsh
 - **Low 树的替代位置必须仍在包外**：候选根按 `cacheRoot()`（DSH home，保留 #1996 与探针
   隔离）→ `isolatedCacheRoot()`（每用户 AppData/缓存目录，末段由 `DSH_HOME` 摘要派生，
   隔离宿主仍各得一份）顺序尝试。旧 Low 缓存以「弃用」完成迁移，不改写用户目录的标签、不
-  要求管理员、不改 workspace 标签或全局 sandbox-policy。`DSH_WIN_BASH_RUNTIME_HOME` 可覆盖
+  要求管理员、不改 workspace 标签或全局 sandbox-policy。`DSH_MSYS_BASH_RUNTIME_HOME` 可覆盖
   隔离根父目录。所有根都写不出来或不可核验时，沿用既有规则降级到已校验的包内树并 warn
   （明确写出 `ERR_PNPM_EPERM` 代价）；只有连包内 `bash.exe` 也确证 Low 才以
   `unsafe-integrity` 硬拒绝挂载并指明 pwsh 退路，绝不静默启动一个写不了工作区的 shell。
-  挂载级拒绝不会调用 `registerWinBash`，因此 `installPwshReplacement` 不安装、pwsh 保留，
+  挂载级拒绝不会调用 `registerMsysBash`，因此 `installPwshReplacement` 不安装、pwsh 保留，
   `servingVerdict` 无需为它增加第三条会话级拒绝理由。
 - **受限会话拒绝不放宽**：`src/tool.ts` 的 `assertUnconfined` 与 `tests/sandbox-mode.spec.ts`
   契约保持原样；完整性核验只在挂载期选树，不参与会话模式判定。
@@ -82,15 +82,15 @@ packages/dsh-win-bash 独立而来，是 win_bash 插件的唯一事实源；dsh
   `sandbox/mode` 优先于部署默认；不带会话去读，用户已限制的会话就会经由部署默认摸到这个
   shell。`tests/sandbox-mode.spec.ts` 有一条用例专门钉这个（部署默认 full-access + 会话
   覆盖 read-only → 必须被拒）。
-- **回退契约：win_bash 是首选 shell，不是唯一 shell**。凡是它服务不了的场合，都必须有一条
+- **回退契约：msys_bash 是首选 shell，不是唯一 shell**。凡是它服务不了的场合，都必须有一条
   通往该平台原生 shell 工具的可见退路，两层都要守：
-  ① **能力层**——pwsh 的撤下必须跟随「win_bash 是否真能服务这个会话」，而不是「是否已
-  挂载」。`src/pwsh-replacement.ts` 的 `servingVerdict` 是唯一的判定点，它必须覆盖 win_bash
+  ① **能力层**——pwsh 的撤下必须跟随「msys_bash 是否真能服务这个会话」，而不是「是否已
+  挂载」。`src/pwsh-replacement.ts` 的 `servingVerdict` 是唯一的判定点，它必须覆盖 msys_bash
   的**每一条**拒绝理由，目前两条：会话模式不是 `danger-full-access`；以及**会话没有工作
   目录**（`SessionHeader.cwd` 在 SDK 里是可选的，而 `tool.ts` 会因此拒绝——只看模式会漏掉
   这条，会话读作 full-access 却一条命令都跑不了）。判定为 `unknown`（读不到策略服务、
   无会话、`resolve` 抛错、模式不在词表内）时与 `refuses` 同样处理，绝不撤下。
-  漏掉任一条 = 会话既看不到 pwsh 又用不了 win_bash，一个 shell 都没有。
+  漏掉任一条 = 会话既看不到 pwsh 又用不了 msys_bash，一个 shell 都没有。
   策略读取的时序同样属于这一层（#2096）：`sandboxPolicy` 在冷启动时可能晚于本行注册，
   所以每次评估现取、不在挂载时缓存，并在其 `internal/service` 注册时重评所有会话；
   `internal/dispatch` 早于日志与 mode 投影提交，`sandbox/mode` 的重评必须排到一个

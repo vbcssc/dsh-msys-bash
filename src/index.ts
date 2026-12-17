@@ -3,11 +3,11 @@ import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-subprocess'
 import type {} from '@deepseek-ai/dsh-tools'
-import { Config, resolveConfig, type WinBashConfig, type WinBashConfigInput } from './config.ts'
+import { Config, resolveConfig, type MsysBashConfig, type MsysBashConfigInput } from './config.ts'
 import { installPwshReplacement } from './pwsh-replacement.ts'
 import { prepareRuntime, type RuntimeReady, type HostPlatform } from './runtime.ts'
 import { ShellRegistry, sweepOrphanShellTempDirs } from './shell.ts'
-import { buildWinBashTool } from './tool.ts'
+import { buildMsysBashTool } from './tool.ts'
 
 export { BACKGROUND_JOB_KIND, startBackgroundJob } from './background.ts'
 export type {
@@ -21,7 +21,7 @@ export type {
 } from './background.ts'
 
 export { Config }
-export type { WinBashConfig, WinBashConfigInput }
+export type { MsysBashConfig, MsysBashConfigInput }
 export {
   CONFIG_DEFAULTS,
   DEFAULT_DESCRIPTION,
@@ -37,10 +37,10 @@ export {
   type ScopedRestrictor,
   type SessionPolicyReader,
 } from './pwsh-replacement.ts'
-export { WIN_BASH_TOOL, renderResult, readJobRegistry, stripTerminalEscapes, truncationNotice } from './tool.ts'
+export { MSYS_BASH_TOOL, renderResult, readJobRegistry, stripTerminalEscapes, truncationNotice } from './tool.ts'
 export type { RenderFacts } from './tool.ts'
 export {
-  createRemoteWinBashRunner,
+  createRemoteMsysBashRunner,
   remoteBashOutcomeValidator,
   remoteEnvironmentBash,
   type EnvironmentRegistryLike,
@@ -48,7 +48,7 @@ export {
   type RemoteBashRequest,
   type RemoteEnvironmentContextLike,
   type RemoteForegroundResult,
-  type RemoteWinBashRunner,
+  type RemoteMsysBashRunner,
 } from './environment.ts'
 export {
   SHELL_TEMP_PREFIX,
@@ -87,23 +87,23 @@ export {
 } from './runtime.ts'
 
 /** Also the loader row id; loader id collisions are resolved silently. */
-export const name = 'dsh-win-bash'
+export const name = 'dsh-msys-bash'
 
 export const inject = ['tools', 'subprocess']
 
 /** Install pwsh replacement only here so a rejected mount never changes the host shell surface. */
-export function registerWinBash(ctx: Context, config: WinBashConfig, runtime: RuntimeReady): void {
+export function registerMsysBash(ctx: Context, config: MsysBashConfig, runtime: RuntimeReady): void {
   const shells = new ShellRegistry(ctx.subprocess)
-  const tool = buildWinBashTool(ctx, config, runtime, shells)
+  const tool = buildMsysBashTool(ctx, config, runtime, shells)
 
   ctx.effect(() => {
     const unregister = ctx.tools.register(tool)
     return async () => {
       unregister()
       // Unload must terminate every shell process.
-      await shells.disposeAll('the dsh-win-bash plugin was unloaded')
+      await shells.disposeAll('the dsh-msys-bash plugin was unloaded')
     }
-  }, 'dsh-win-bash: win_bash tool and its persistent shells')
+  }, 'dsh-msys-bash: msys_bash tool and its persistent shells')
 
   // The agent object keys the shell so every session-ending path disposes it.
   ctx.on('agent/disposed', ({ agent }) => {
@@ -113,23 +113,23 @@ export function registerWinBash(ctx: Context, config: WinBashConfig, runtime: Ru
   if (config.replacePwsh) installPwshReplacement(ctx)
 }
 
-export function apply(ctx: Context, config?: WinBashConfigInput): void {
+export function apply(ctx: Context, config?: MsysBashConfigInput): void {
   const host: HostPlatform = { platform: process.platform, arch: process.arch }
   // Publish outside the package: Windows cannot rename a directory while its shell executable runs.
   const runtime = prepareRuntime({
     host,
-    warn: (message: string) => { ctx.logger?.warn?.('dsh-win-bash: ' + message) },
+    warn: (message: string) => { ctx.logger?.warn?.('dsh-msys-bash: ' + message) },
   })
   if ('code' in runtime) {
     // No PATH fallback exists, so a failed payload must leave the tool absent.
-    ctx.logger?.warn?.('dsh-win-bash: win_bash was not mounted (' + runtime.code + '): ' + runtime.message)
+    ctx.logger?.warn?.('dsh-msys-bash: msys_bash was not mounted (' + runtime.code + '): ' + runtime.message)
     return
   }
-  let resolved: WinBashConfig
+  let resolved: MsysBashConfig
   try {
     resolved = resolveConfig(config)
   } catch (error) {
-    ctx.logger?.error?.('dsh-win-bash: ' + (error instanceof Error ? error.message : String(error)))
+    ctx.logger?.error?.('dsh-msys-bash: ' + (error instanceof Error ? error.message : String(error)))
     throw error
   }
   /**
@@ -138,23 +138,23 @@ export function apply(ctx: Context, config?: WinBashConfigInput): void {
    */
   void sweepOrphanShellTempDirs().then((sweep) => {
     if (sweep.removed.length > 0) {
-      ctx.logger?.info?.('dsh-win-bash: reclaimed ' + sweep.removed.length.toString()
+      ctx.logger?.info?.('dsh-msys-bash: reclaimed ' + sweep.removed.length.toString()
         + ' orphaned shell temp directories left by earlier runs')
     }
     if (sweep.failed.length > 0) {
-      ctx.logger?.warn?.('dsh-win-bash: ' + sweep.failed.length.toString()
+      ctx.logger?.warn?.('dsh-msys-bash: ' + sweep.failed.length.toString()
         + ' orphaned shell temp directories could not be reclaimed and will be retried on the next start: '
         + sweep.failed.join(', '))
     }
   }, (error: unknown) => {
-    ctx.logger?.warn?.('dsh-win-bash: the orphaned shell temp directory sweep failed: '
+    ctx.logger?.warn?.('dsh-msys-bash: the orphaned shell temp directory sweep failed: '
       + (error instanceof Error ? error.message : String(error)))
   })
   // A registry refusal must not escape apply and abort host boot.
   try {
-    registerWinBash(ctx, resolved, runtime)
+    registerMsysBash(ctx, resolved, runtime)
   } catch (error) {
-    ctx.logger?.error?.('dsh-win-bash: win_bash could not be registered: '
+    ctx.logger?.error?.('dsh-msys-bash: msys_bash could not be registered: '
       + (error instanceof Error ? error.message : String(error)))
   }
 }

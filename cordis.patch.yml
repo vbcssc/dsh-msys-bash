@@ -1,6 +1,6 @@
 # The row id stays package-local because loader ids collide silently.
 # Non-Windows hosts disable the row: the pinned Windows x64 payload has no PATH fallback.
 - insert:
-    - id: dsh-win-bash
-      name: '@linxin666/dsh-win-bash'
+    - id: dsh-msys-bash
+      name: '@linxin666/dsh-msys-bash'
       disabled: !!js process.platform !== 'win32'

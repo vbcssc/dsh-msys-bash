@@ -18,13 +18,13 @@ export const RUNTIME_PLATFORM = 'win32'
 export const RUNTIME_ARCH = 'x64'
 
 /** The cache stays outside the package because Windows cannot rename a directory while its executable runs. */
-export const CACHE_DIR_PARTS = ['win-bash', 'runtime'] as const
+export const CACHE_DIR_PARTS = ['msys-bash', 'runtime'] as const
 
 /** Used when the preferred data tree carries an inheritable Low integrity label. */
-export const ISOLATED_CACHE_DIR_PARTS = ['dsh-win-bash', 'runtime'] as const
+export const ISOLATED_CACHE_DIR_PARTS = ['dsh-msys-bash', 'runtime'] as const
 
 /** Lets an operator move the fallback below a verified Medium-integrity parent. */
-export const RUNTIME_ROOT_ENV = 'DSH_WIN_BASH_RUNTIME_HOME'
+export const RUNTIME_ROOT_ENV = 'DSH_MSYS_BASH_RUNTIME_HOME'
 
 /** Staging names include key, pid, and randomness so partial copies cannot look published. */
 export const CACHE_STAGING_PREFIX = '.staging-'
@@ -168,7 +168,7 @@ function rejectHost(host: HostPlatform): RuntimeRejection | undefined {
     return {
       code: 'unsupported-platform',
       message:
-        'win_bash requires Windows: the vendored payload is a Git for Windows MinGit build for '
+        'msys_bash requires Windows: the vendored payload is a Git for Windows MinGit build for '
         + RUNTIME_PLATFORM
         + ' and there is no PATH fallback.',
     }
@@ -176,7 +176,7 @@ function rejectHost(host: HostPlatform): RuntimeRejection | undefined {
   if (host.arch !== RUNTIME_ARCH) {
     return {
       code: 'unsupported-arch',
-      message: 'win_bash currently ships only the ' + RUNTIME_ARCH + ' payload; this host is ' + host.arch + '.',
+      message: 'msys_bash currently ships only the ' + RUNTIME_ARCH + ' payload; this host is ' + host.arch + '.',
     }
   }
   return undefined
@@ -229,7 +229,7 @@ export function resolveRuntime(
         + first.expected.slice(0, 12)
         + ', found '
         + first.actual.slice(0, 12)
-        + '). Reinstall the package; win_bash will not run an unverified payload.',
+        + '). Reinstall the package; msys_bash will not run an unverified payload.',
     }
   }
   return readyFrom(runtimeRoot(packageRoot), 'package')
@@ -436,7 +436,7 @@ export function prepareRuntime(options: PrepareRuntimeOptions = {}): RuntimeRead
       code: 'unsafe-integrity',
       message: 'every runtime cache root is unsafe to spawn from and the packaged payload is not proven clean: '
         + reasons + '. A Low-labelled bash.exe would start a Low-integrity process on this Medium host, which '
-        + 'cannot write an ordinary workspace or temp directory, so win_bash refuses to mount instead of '
+        + 'cannot write an ordinary workspace or temp directory, so msys_bash refuses to mount instead of '
         + 'silently running a broken shell. Use the host pwsh tool, or point ' + RUNTIME_ROOT_ENV
         + ' at a directory you have verified has no Low Mandatory Level label. Do not lower the '
         + 'workspace integrity level or change the global sandbox policy to work around this.',

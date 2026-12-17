@@ -41,7 +41,7 @@ describe('frame rendering', () => {
     expect(frame.split('\n')).toContain(marker.end)
     expect(frame.endsWith('\n')).toBe(true)
     expect(frame).toContain("printf '\\n%s\\n' '" + marker.begin + "'")
-    expect(frame).toContain('__dsh_win_bash_status=$?')
+    expect(frame).toContain('__dsh_msys_bash_status=$?')
   })
 
   it('user submitting a command containing its own heredoc gets it delivered unchanged', () => {

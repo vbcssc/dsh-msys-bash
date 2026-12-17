@@ -3,7 +3,7 @@ import { defineConfig } from 'tsdown'
 // Standalone-repo build config: same effective configuration the dsh-web monorepo produced
 // for this host-only package via shared/tsdown.client.ts clientLibraryConfig (no browser half).
 export default defineConfig({
-  name: '@linxin666/dsh-win-bash',
+  name: '@linxin666/dsh-msys-bash',
   entry: ['src/index.ts'],
   outDir: 'lib',
   format: ['esm'],
