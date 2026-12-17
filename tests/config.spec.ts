@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   CONFIG_DEFAULTS,
   DEFAULT_ENABLE_RUN_IN_BACKGROUND,
+  DEFAULT_IDLE_TIMEOUT_MS,
   DEFAULT_REPLACE_PWSH,
   DEFAULT_TIMEOUT_MS,
+  IDLE_TIMEOUT_MAX_MS,
+  IDLE_TIMEOUT_MIN_MS,
   TIMEOUT_MAX_MS,
   TIMEOUT_MIN_MS,
   resolveConfig,
@@ -70,6 +73,24 @@ describe('configuration resolution', () => {
     // When the config is resolved,
     // Then the opt-out survives while every other field keeps its default.
     expect(config.enableRunInBackground).toBe(false)
+    expect(config.timeoutMs).toBe(DEFAULT_TIMEOUT_MS)
+  })
+
+  it('operator mounting the shipped default gets idle shell collection on with the documented timeout', () => {
+    // Given a profile row that supplies no config,
+    const config = resolveConfig(undefined)
+    // When the config is resolved,
+    // Then idle collection has its default window and the rest of the config is unchanged.
+    expect(config.idleTimeoutMs).toBe(DEFAULT_IDLE_TIMEOUT_MS)
+    expect(config.idleTimeoutMs).toBe(600_000)
+  })
+
+  it('operator turning idle collection off with zero gets it accepted', () => {
+    // Given a row that sets the idle timeout to zero (disabled),
+    const config = resolveConfig({ idleTimeoutMs: 0 })
+    // When the config is resolved,
+    // Then the opt-out survives while the call timeout keeps its default.
+    expect(config.idleTimeoutMs).toBe(0)
     expect(config.timeoutMs).toBe(DEFAULT_TIMEOUT_MS)
   })
 
@@ -149,11 +170,25 @@ describe('configuration rejection', () => {
     expect(violations).toEqual([{ field: 'enableRunInBackground', message: 'must be a boolean' }])
   })
 
+  it('operator supplying an idle timeout below zero or above the maximum gets a rejection naming the field', () => {
+    // Given rows whose idle timeout cannot be honored,
+    for (const bad of [-1, IDLE_TIMEOUT_MAX_MS + 1, 1.5]) {
+      // When each is validated,
+      const violations = validateConfig({ ...CONFIG_DEFAULTS, idleTimeoutMs: bad })
+      // Then the field is named with its accepted range.
+      expect(violations).toEqual([{
+        field: 'idleTimeoutMs',
+        message: 'must be an integer between ' + IDLE_TIMEOUT_MIN_MS.toString() + ' and ' + IDLE_TIMEOUT_MAX_MS.toString(),
+      }])
+    }
+  })
+
   it('operator supplying a valid maximum gets acceptance rather than an off-by-one rejection', () => {
     // Given a config sitting exactly on each upper bound,
     const violations = validateConfig({
       ...CONFIG_DEFAULTS,
       timeoutMs: TIMEOUT_MAX_MS,
+      idleTimeoutMs: IDLE_TIMEOUT_MAX_MS,
       maxStdoutBytes: 1024 * 1024,
       maxStderrBytes: 512 * 1024,
     })

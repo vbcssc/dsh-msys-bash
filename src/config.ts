@@ -33,8 +33,16 @@ export const DEFAULT_ENABLE_RUN_IN_BACKGROUND = true
 /** Hiding pwsh is visibility-only; an explicit pwsh call still runs. */
 export const DEFAULT_REPLACE_PWSH = true
 
+export const IDLE_TIMEOUT_MIN_MS = 0
+
+export const IDLE_TIMEOUT_MAX_MS = 3_600_000
+
+/** Zero disables idle shell collection; a positive value closes an idle shell after that many milliseconds. */
+export const DEFAULT_IDLE_TIMEOUT_MS = 10 * 60 * 1000
+
 export interface MsysBashConfigInput {
   timeoutMs?: number
+  idleTimeoutMs?: number
   maxStdoutBytes?: number
   maxStderrBytes?: number
   description?: string
@@ -44,6 +52,7 @@ export interface MsysBashConfigInput {
 
 export interface MsysBashConfig {
   timeoutMs: number
+  idleTimeoutMs: number
   maxStdoutBytes: number
   maxStderrBytes: number
   description: string
@@ -53,6 +62,7 @@ export interface MsysBashConfig {
 
 export const Config: z<MsysBashConfigInput, MsysBashConfig> = z.object({
   timeoutMs: z.number().min(TIMEOUT_MIN_MS).max(TIMEOUT_MAX_MS).default(DEFAULT_TIMEOUT_MS),
+  idleTimeoutMs: z.number().min(IDLE_TIMEOUT_MIN_MS).max(IDLE_TIMEOUT_MAX_MS).default(DEFAULT_IDLE_TIMEOUT_MS),
   maxStdoutBytes: z.number().min(STDOUT_MIN_BYTES).max(STDOUT_MAX_BYTES).default(DEFAULT_MAX_STDOUT_BYTES),
   maxStderrBytes: z.number().min(STDERR_MIN_BYTES).max(STDERR_MAX_BYTES).default(DEFAULT_MAX_STDERR_BYTES),
   description: z.string().default(DEFAULT_DESCRIPTION),
@@ -62,6 +72,7 @@ export const Config: z<MsysBashConfigInput, MsysBashConfig> = z.object({
 
 export const CONFIG_DEFAULTS: MsysBashConfig = {
   timeoutMs: DEFAULT_TIMEOUT_MS,
+  idleTimeoutMs: DEFAULT_IDLE_TIMEOUT_MS,
   maxStdoutBytes: DEFAULT_MAX_STDOUT_BYTES,
   maxStderrBytes: DEFAULT_MAX_STDERR_BYTES,
   description: DEFAULT_DESCRIPTION,
@@ -89,13 +100,14 @@ export function resolveConfig(input: MsysBashConfigInput | undefined): MsysBashC
 
 export function validateConfig(config: MsysBashConfig): ConfigViolation[] {
   const violations: ConfigViolation[] = []
-  const bounded = (field: 'timeoutMs' | 'maxStdoutBytes' | 'maxStderrBytes', min: number, max: number): void => {
+  const bounded = (field: 'timeoutMs' | 'idleTimeoutMs' | 'maxStdoutBytes' | 'maxStderrBytes', min: number, max: number): void => {
     const value = config[field]
     if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) {
       violations.push({ field, message: 'must be an integer between ' + min.toString() + ' and ' + max.toString() })
     }
   }
   bounded('timeoutMs', TIMEOUT_MIN_MS, TIMEOUT_MAX_MS)
+  bounded('idleTimeoutMs', IDLE_TIMEOUT_MIN_MS, IDLE_TIMEOUT_MAX_MS)
   bounded('maxStdoutBytes', STDOUT_MIN_BYTES, STDOUT_MAX_BYTES)
   bounded('maxStderrBytes', STDERR_MIN_BYTES, STDERR_MAX_BYTES)
   if (typeof config.description !== 'string' || config.description.trim() === '') {

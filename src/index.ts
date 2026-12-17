@@ -4,10 +4,11 @@ import type {} from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-subprocess'
 import type {} from '@deepseek-ai/dsh-tools'
 import { Config, resolveConfig, type MsysBashConfig, type MsysBashConfigInput } from './config.ts'
+import { IdleReaper } from './idle.ts'
 import { installPwshReplacement } from './pwsh-replacement.ts'
 import { prepareRuntime, type RuntimeReady, type HostPlatform } from './runtime.ts'
 import { ShellRegistry, sweepOrphanShellTempDirs } from './shell.ts'
-import { buildMsysBashTool } from './tool.ts'
+import { buildMsysBashTool, readJobRegistry } from './tool.ts'
 
 export { BACKGROUND_JOB_KIND, startBackgroundJob } from './background.ts'
 export type {
@@ -26,9 +27,19 @@ export {
   CONFIG_DEFAULTS,
   DEFAULT_DESCRIPTION,
   DEFAULT_ENABLE_RUN_IN_BACKGROUND,
+  DEFAULT_IDLE_TIMEOUT_MS,
   DEFAULT_REPLACE_PWSH,
+  IDLE_TIMEOUT_MAX_MS,
+  IDLE_TIMEOUT_MIN_MS,
   validateConfig,
 } from './config.ts'
+export {
+  IdleReaper,
+  idleStopNotice,
+  type IdleActivityHook,
+  type IdleReaperOptions,
+  type IdleShellControl,
+} from './idle.ts'
 export {
   HOST_PWSH_TOOL,
   SERVING_MODE,
@@ -94,11 +105,20 @@ export const inject = ['tools', 'subprocess']
 /** Install pwsh replacement only here so a rejected mount never changes the host shell surface. */
 export function registerMsysBash(ctx: Context, config: MsysBashConfig, runtime: RuntimeReady): void {
   const shells = new ShellRegistry(ctx.subprocess)
-  const tool = buildMsysBashTool(ctx, config, runtime, shells)
+  const idle = config.idleTimeoutMs > 0
+    ? new IdleReaper({
+        idleTimeoutMs: config.idleTimeoutMs,
+        shells,
+        jobs: () => readJobRegistry(ctx),
+        warn: (message: string) => { ctx.logger?.warn?.(message) },
+      })
+    : undefined
+  const tool = buildMsysBashTool(ctx, config, runtime, shells, idle)
 
   ctx.effect(() => {
     const unregister = ctx.tools.register(tool)
     return async () => {
+      idle?.stop()
       unregister()
       // Unload must terminate every shell process.
       await shells.disposeAll('the dsh-msys-bash plugin was unloaded')
@@ -107,8 +127,19 @@ export function registerMsysBash(ctx: Context, config: MsysBashConfig, runtime: 
 
   // The agent object keys the shell so every session-ending path disposes it.
   ctx.on('agent/disposed', ({ agent }) => {
+    idle?.forget(agent)
     void shells.dispose(agent, 'the owning agent was disposed')
   })
+
+  if (idle !== undefined) {
+    ctx.effect(() => {
+      idle.start()
+      return () => { idle.stop() }
+    }, 'dsh-msys-bash: idle persistent shell collection')
+    // New messages, turns, and inbox insertions all reset the idle countdown.
+    ctx.on('agent/status', ({ agent }) => { idle.touch(agent) })
+    ctx.on('agent/inbox/inserted', ({ agent }) => { idle.touch(agent) })
+  }
 
   if (config.replacePwsh) installPwshReplacement(ctx)
 }

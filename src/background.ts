@@ -44,8 +44,17 @@ export interface JobSpecLike {
   run(job: JobHandleLike): JobHooksLike
 }
 
+/** Read-only view of a registered job used by idle collection; absent fields stay optional because the registry is structurally mirrored. */
+export interface JobViewLike {
+  readonly kind?: string
+  readonly owner?: string
+  readonly status?: string
+}
+
 export interface JobRegistryLike {
   start(spec: JobSpecLike): string
+  /** Lists jobs visible to the caller session, including unowned jobs. */
+  list?(caller?: string): readonly JobViewLike[]
 }
 
 /** argv and env come from the pinned foreground shell contract; background execution never resolves bash through PATH. */

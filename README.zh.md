@@ -32,9 +32,9 @@ shell 必须持久，因为 shell 是有状态的：一条命令 `cd` 过、expo
   于是长构建或 watch 既不占住这次调用，也不会随会话 shell 一起死。见
   [后台命令](#后台命令)。
 - 给每个 shell 一份机器 temp 根下的私有目录（`TMPDIR`/`TMP`/`TEMP`），并在该
-  shell 结束时删除它——正常 `exit`、超时或中止、会话销毁、插件卸载，以及后台任务
-  结算时都在内。宿主被强杀、来不及删除的目录，会在下次启动时按目录名里的 pid 回收，
-  因此 temp 根不会每个 shell 攒一个目录。
+  shell 结束时删除它——正常 `exit`、超时或中止、闲置回收、会话销毁、插件卸载，以及
+  后台任务结算时都在内。宿主被强杀、来不及删除的目录，会在下次启动时按目录名里的 pid
+  回收；仍然活着的宿主 pid 留下的删除失败目录，会在该宿主退出后的下一次启动被回收。
 - 为每个 shell 显式提供 `HOME`：保留宿主已有值，缺失时使用 Node 返回的 Unicode 用户目录，避免非 ASCII Windows 用户目录经过 MSYS 的 ANSI 推导而损坏。
 - 工具注册之前先按 SHA256 清单校验随包载荷，并把校验过的副本发布到 DSH home
   下；摘要不匹配即拒绝挂载，且每个 shell 都从该副本启动，而不是从包目录启动。
@@ -103,6 +103,7 @@ bundle patch 把本包的行在非 Windows 宿主上标为 disabled，因此 POS
 | 字段 | 默认值 | 含义 |
 | --- | --- | --- |
 | `timeoutMs` | 300000 | 单次调用的墙钟上限（毫秒，1000..3600000）。超时会停掉该 shell，下一次调用起新 shell。 |
+| `idleTimeoutMs` | 600000 | 常驻 shell 闲置回收阈值（毫秒，0..3600000；0 关闭）。只有 agent 空闲、没有前台调用、没有运行中的会话后台 job、也没有 `jobs -rp` 可见的壳内后台子进程时，连续闲置达到该值才停壳并删除其临时目录。下一次调用会在结果里收到状态丢失的 `notice`。 |
 | `maxStdoutBytes` | 131072 | stdout 可见字节上限（1024..1048576）。超出部分从前面丢弃，并在结果文本里写明。 |
 | `maxStderrBytes` | 65536 | stderr 可见字节上限（1024..524288）。 |
 | `enableRunInBackground` | true | 是否提供 `run_in_background`。只有该项为 true 且部署组合了 job registry 时该参数才会被声明；没有 registry 的部署不会声明它，此时仍然请求该参数的调用会被拒绝，而不是退化到前台执行。 |
@@ -120,8 +121,8 @@ bundle patch 把本包的行在非 Windows 宿主上标为 disabled，因此 POS
 
 结果包含 `stdout`、`stderr`、命令的 `exitCode`、两条流的截断事实
 （`stdoutTruncated`、`stderrTruncated`、`stdoutLostHead`、`stderrLostHead`、
-`frameOverflow`，以及保存完整流的 `stdoutSpillPath`/`stderrSpillPath`），
-以及本次调用的沙箱事实。
+`frameOverflow`，以及保存完整流的 `stdoutSpillPath`/`stderrSpillPath`）、
+`jobId`（后台调用时），以及 `notice`（上一次闲置停壳后的状态丢失说明）。
 
 某条流被截断时，模型可见文本末尾会多出一行，例如：
 
@@ -151,6 +152,24 @@ bundle patch 把本包的行在非 Windows 宿主上标为 disabled，因此 POS
 - **绝不静默退化。** 在没有组合 job registry 的部署上，该调用会以
   `BACKGROUND_UNAVAILABLE` 被拒绝并说明原因；绝不会悄悄改成前台执行——那会让调用方
   一直等到命令结束，然后随那个 shell 一起死。
+
+## 闲置回收
+
+`idleTimeoutMs` 大于 0 时，插件周期性检查每个仍持有常驻 shell 的 agent。只有以下条件
+同时成立并连续达到整个阈值，才会停掉该 shell 并删除其私有临时目录：
+
+- agent 已连续 `idleTimeoutMs` 没有新消息、状态变化或 `msys_bash` 调用活动：新消息入队
+  （`agent/inbox/inserted`）、回合状态切换（`agent/status`）、每次调用完成都会重置计时；
+- agent 当前状态为 `idle`，且该会话没有排队或正在执行的前台 `msys_bash` 调用；
+- `ctx.jobs` 中没有属于该会话、状态为 `running` 或 `stopping` 的后台 job；
+- 常驻 shell 自己的 `jobs -rp` 没有运行中的 `&` 子进程；探测超时或无法回答时保守保留
+  shell，而不是猜测。
+
+停掉后，下一次本地 `msys_bash` 调用会在结果文本和 `notice` 字段里明确说明 shell 已被
+闲置停止、之前的工作目录与环境变化已丢失、本次（或下一次前台调用）从会话工作目录起新
+shell；不会静默换壳。`idleTimeoutMs: 0` 关闭闲置回收。只由 `&` 留在壳里但已被
+`disown` 或由子 shell `( … & )` 脱离 job 表的子孙进程不在 `jobs -rp` 视野内，长任务
+请使用 `run_in_background`。
 
 ## 权限
 
@@ -199,11 +218,14 @@ shell 工具：受限会话里的 pwsh 会被保留在工具面上（见 `src/pw
 随包载荷来自 Git for Windows `v2.56.0.windows.2`（官方上游 release），裁剪为
 shell、其 userland 以及精确的 DLL 闭包。同一 release 的两份资产共同构成它：MinGit
 资产 `MinGit-2.56.0.2-64-bit.zip` 提供 shell 与基础 userland；`usr/bin/sleep.exe`、
-`usr/bin/seq.exe` 以及 MinGit 未携带的命令行工具 —— `od`、`base64`、`md5sum`、
-`sha256sum`、`stat`、`du`、`df`、`chmod`、`ln`、`tee`、`printenv`、`stty`、`gzip`、
-`xxd`、`iconv`、`dos2unix` 和 `file`（连同它的 magic 数据库与它导入的 5 个 DLL）——
-取自同一 release 的完整包 `Git-2.56.0.2-64-bit.tar.bz2`。每个文件都登记在
-`runtime/win32-x64/checksums.sha256`，每个被再分发组件的许可证文本都随载荷保留。
+`usr/bin/seq.exe`、MinGit 未携带的命令行工具（`od`、`base64`、`md5sum`、`sha256sum`、
+`stat`、`du`、`df`、`chmod`、`ln`、`tee`、`printenv`、`stty`、`gzip`、`xxd`、`iconv`、
+`dos2unix`、`file` 连同它的 magic 数据库与它导入的 5 个 DLL）以及扩充的 POSIX
+userland —— 完整 coreutils（`split`、`tac`、`nl`、`timeout`、`realpath`、SHA 系列等）、
+`tar`、`unzip`/`zipinfo`、`bzip2`、`patch`、`which`、`ps`、`cygpath`、`getopt`、
+`column`，以及 gzip/bzip2/dos2unix 的包装脚本与别名 —— 取自同一 release 的完整包
+`Git-2.56.0.2-64-bit.tar.bz2`。每个文件都登记在 `runtime/win32-x64/checksums.sha256`
+（217 个文件，35.44 MiB），每个被再分发组件的许可证文本都随载荷保留。
 [PROVENANCE.md](PROVENANCE.md) 记录两份来源资产的 URL 与摘要、裁剪规则、载荷清单与
 许可证对照表。
 
@@ -233,14 +255,14 @@ DACL 或令牌，也不要求用户降低工作区标签、修改沙箱策略或
   用 `PATH` 上的 bash 顶替。
 - 不携带 ssh 客户端。MinGit 树里的 OpenSSH 一族被刻意排除；远程操作用会话自己的
   工具。
-- 每个会话一个 shell，并随会话结束而结束。shell 退出或卡死时下一次调用会换一个新的，
-  且那次调用会明确说明。
+- 每个会话一个 shell，并随会话结束而结束；闲置达到 `idleTimeoutMs` 也会被回收。shell
+  退出、卡死或闲置回收后，下一次调用会换一个新的，且那次调用会明确说明。
 - 命令输出超过可见上限时会丢掉前面的一段。保留的是尾部，结果里会写明被截断、显示了多少
   字节，以及在 provider 留下 spill 文件时完整流在哪里。
 - 后台任务是「一个进程执行一条命令」：任务之间没有持久状态，也不能由正在跑的前台调用
   「升级」而来（前台调用到达 `timeoutMs` 时仍然会停掉它的 shell）。
 - 发布的载荷通常位于 `<DSH_HOME>/msys-bash/runtime/`；当该数据树带 Low 标签时，
-  改放在隔离的每用户缓存根。每一份不同的载荷在那里保留一个目录（约 16 MiB），DSH
+  改放在隔离的每用户缓存根。每一份不同的载荷在那里保留一个目录（约 36 MiB），DSH
   停止时可以安全删除它：下一次挂载会重新发布。
 
 ## 后续工作

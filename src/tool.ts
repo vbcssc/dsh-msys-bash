@@ -10,6 +10,7 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { JobRegistryLike } from './background.ts'
 import { BACKGROUND_STDERR_BYTES, BACKGROUND_STDOUT_BYTES, startBackgroundJob } from './background.ts'
 import type { MsysBashConfig } from './config.ts'
+import type { IdleActivityHook } from './idle.ts'
 import { createRemoteMsysBashRunner } from './environment.ts'
 import { removeShellTempDir, shellArgv, shellEnvironment, shellTempDir, type ShellRegistry } from './shell.ts'
 
@@ -73,6 +74,7 @@ export interface RenderFacts {
   frameOverflow?: boolean
   stdoutSpillPath?: string
   stderrSpillPath?: string
+  notice?: string
 }
 
 function byteLength(text: string): number {
@@ -141,6 +143,7 @@ export function renderResult(value: RenderFacts): string {
   }, value.stderrSpillPath)
   if (errNotice !== undefined) parts.push(errNotice)
   if (value.exitCode !== 0) parts.push('[exit code: ' + value.exitCode.toString() + ']')
+  if (value.notice !== undefined) parts.push(value.notice)
   return parts.join('\n')
 }
 
@@ -174,6 +177,7 @@ export function buildMsysBashTool(
   config: MsysBashConfig,
   runtime: { bash: string, bin: string },
   shells: ShellRegistry,
+  idle?: IdleActivityHook,
 ): ToolDefinition {
   // Build the tool without run_in_background when no registry can honor it.
   const jobs = config.enableRunInBackground ? readJobRegistry(ctx) : undefined
@@ -227,6 +231,7 @@ export function buildMsysBashTool(
           stdoutSpillPath: { type: 'string' },
           stderrSpillPath: { type: 'string' },
           jobId: { type: 'string' },
+          notice: { type: 'string' },
         },
       },
       render: (_args, value) => [{
@@ -234,7 +239,8 @@ export function buildMsysBashTool(
         text: value.jobId === undefined
           ? renderResult(value)
           : 'started background job ' + value.jobId
-            + ' (collect it with job_output, stop it with job_kill)',
+            + ' (collect it with job_output, stop it with job_kill)'
+            + (value.notice === undefined ? '' : '\n' + value.notice),
       }],
     },
     async execute(args, exec) {
@@ -342,15 +348,29 @@ export function buildMsysBashTool(
           await removeShellTempDir(temp)
           throw error
         }
-        return { stdout: '', stderr: '', exitCode: 0, jobId }
+        idle?.touch(agent)
+        const notice = idle?.takeNotice(agent)
+        return {
+          stdout: '',
+          stderr: '',
+          exitCode: 0,
+          jobId,
+          ...(notice === undefined ? {} : { notice }),
+        }
       }
 
-      const result = await shells.run(agent, runtime, cwd, command, {
-        stdoutBytes: config.maxStdoutBytes,
-        stderrBytes: config.maxStderrBytes,
-        timeoutMs,
-        signal: exec.signal,
-      })
+      let result
+      try {
+        result = await shells.run(agent, runtime, cwd, command, {
+          stdoutBytes: config.maxStdoutBytes,
+          stderrBytes: config.maxStderrBytes,
+          timeoutMs,
+          signal: exec.signal,
+        })
+      } finally {
+        idle?.touch(agent)
+      }
+      const notice = idle?.takeNotice(agent)
       return {
         stdout: result.stdout,
         stderr: result.stderr,
@@ -362,6 +382,7 @@ export function buildMsysBashTool(
         frameOverflow: result.frameOverflow,
         ...(result.stdoutSpillPath === undefined ? {} : { stdoutSpillPath: result.stdoutSpillPath }),
         ...(result.stderrSpillPath === undefined ? {} : { stderrSpillPath: result.stderrSpillPath }),
+        ...(notice === undefined ? {} : { notice }),
       }
     },
     presentCall: (args) => args.run_in_background === true

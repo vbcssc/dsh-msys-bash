@@ -65,6 +65,23 @@ describe('the vendored payload', () => {
     expect(statSync(join(binDir(), 'seq.exe')).size).toBe(68488)
   })
 
+  it('admin auditing the payload gets the extended POSIX userland registered', () => {
+    // Given the shipped payload and its manifest,
+    const root = runtimeRoot()
+    const entries = parseChecksums(readFileSync(join(root, 'checksums.sha256'), 'utf8'))
+    const names = new Set(entries.map(entry => entry.path))
+    // When the added tools, support DLL and license are looked up,
+    for (const name of ['tar.exe', 'unzip.exe', 'zipinfo.exe', 'patch.exe', 'bzip2.exe', 'which.exe', 'timeout.exe', 'realpath.exe', 'split.exe', 'column.exe', 'cygpath.exe', 'ps.exe', 'gunzip', 'egrep']) {
+      expect(names.has('usr/bin/' + name)).toBe(true)
+    }
+    expect(names.has('usr/bin/msys-smartcols-1.dll')).toBe(true)
+    expect(names.has('licenses/unzip-LICENSE.txt')).toBe(true)
+    // Then the main additions exist as files on disk.
+    for (const name of ['tar.exe', 'unzip.exe', 'msys-smartcols-1.dll']) {
+      expect(statSync(join(binDir(), name)).isFile()).toBe(true)
+    }
+  })
+
   it('operator installing the package gets a payload verification pass with zero mismatches', () => {
     // Given the shipped payload,
     // When the module's own verification pass runs over it,

@@ -272,4 +272,33 @@ describe.skipIf(!RUNNABLE)('the persistent shell over the real payload', () => {
     expect(result.stdout).toContain('fstab')
     await shells.disposeAll('test teardown')
   })
+
+  it('operator probing a shell without background children gets false and the next command is unchanged', async () => {
+    // Given a persistent shell that only ran a foreground command,
+    const shells = new ShellRegistry(provider())
+    const owner = {}
+    await shells.run(owner, { bash: bashPath(), bin: binDir() }, process.cwd(), 'echo ready', BUDGET)
+    // When the shell is probed and then a command runs,
+    expect(await shells.hasRunningCommands(owner)).toBe(false)
+    const next = await shells.run(owner, { bash: bashPath(), bin: binDir() }, process.cwd(), 'echo after-probe', BUDGET)
+    // Then the probe reported none and left no stray output for the next call.
+    expect(next.exitCode).toBe(0)
+    expect(next.stdout.trim()).toBe('after-probe')
+    await shells.disposeAll('test teardown')
+  })
+
+  it('operator probing a shell with an async child gets true until that child stops', async () => {
+    // Given a persistent shell that started a long-running async child with &,
+    const shells = new ShellRegistry(provider())
+    const owner = {}
+    const runtime = { bash: bashPath(), bin: binDir() }
+    await shells.run(owner, runtime, process.cwd(), 'sleep 10 & bgpid=$!; echo started', BUDGET)
+    // When the shell is probed while that child runs,
+    expect(await shells.hasRunningCommands(owner)).toBe(true)
+    // When the child is stopped,
+    await shells.run(owner, runtime, process.cwd(), 'kill "$bgpid"; wait "$bgpid" 2>/dev/null; echo stopped', BUDGET)
+    // Then the probe reports no running child again.
+    expect(await shells.hasRunningCommands(owner)).toBe(false)
+    await shells.disposeAll('test teardown')
+  })
 })

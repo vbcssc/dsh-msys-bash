@@ -29,6 +29,8 @@ const POLL_INTERVAL_MS = 15
 
 const HANDSHAKE_TIMEOUT_MS = 15_000
 
+const JOB_PROBE_TIMEOUT_MS = 2000
+
 export const TIMEOUT_EXIT_CODE = 124
 
 /** Names include the owning pid and randomness so startup can distinguish orphans from live shell directories. */
@@ -291,6 +293,7 @@ export function tailBytes(text: string, budget: number): { text: string, truncat
 export class ShellRegistry {
   private readonly shells = new Map<object, LiveShell>()
   private readonly queues = new WeakMap<object, Promise<void>>()
+  private readonly active = new Map<object, number>()
 
   constructor(
     private readonly subprocess: SubprocessRuntime,
@@ -306,6 +309,16 @@ export class ShellRegistry {
     return shell !== undefined && !shell.exited
   }
 
+  /** Live and exited tracked owners, for idle collection to inspect. */
+  owners(): object[] {
+    return [...this.shells.keys()]
+  }
+
+  /** True while a foreground run is queued or executing for this owner. */
+  isBusy(owner: object): boolean {
+    return (this.active.get(owner) ?? 0) > 0
+  }
+
   async run(
     owner: object,
     runtime: { bash: string, bin: string },
@@ -313,11 +326,18 @@ export class ShellRegistry {
     command: string,
     budget: RunBudget,
   ): Promise<ShellResult> {
-    const previous = this.queues.get(owner) ?? Promise.resolve()
-    const current = previous.then(() => this.runSerialized(owner, runtime, cwd, command, budget))
-    const settled = current.then(() => undefined, () => undefined)
-    this.queues.set(owner, settled)
-    return await current
+    this.active.set(owner, (this.active.get(owner) ?? 0) + 1)
+    try {
+      const previous = this.queues.get(owner) ?? Promise.resolve()
+      const current = previous.then(() => this.runSerialized(owner, runtime, cwd, command, budget))
+      const settled = current.then(() => undefined, () => undefined)
+      this.queues.set(owner, settled)
+      return await current
+    } finally {
+      const remaining = (this.active.get(owner) ?? 1) - 1
+      if (remaining <= 0) this.active.delete(owner)
+      else this.active.set(owner, remaining)
+    }
   }
 
   private async runSerialized(
@@ -420,6 +440,55 @@ export class ShellRegistry {
     }
   }
 
+  /**
+   * Whether the persistent shell's own job table still has running async children (for example commands ended with `&`).
+   * Returns undefined when the shell did not answer in time, so callers can keep the shell rather than guess.
+   */
+  async hasRunningCommands(owner: object, timeoutMs: number = JOB_PROBE_TIMEOUT_MS): Promise<boolean | undefined> {
+    const previous = this.queues.get(owner) ?? Promise.resolve()
+    const current = previous.then(() => this.probeRunningCommands(owner, timeoutMs))
+    const settled = current.then(() => undefined, () => undefined)
+    this.queues.set(owner, settled)
+    return await current
+  }
+
+  private async probeRunningCommands(owner: object, timeoutMs: number): Promise<boolean | undefined> {
+    const shell = this.shells.get(owner)
+    if (shell === undefined) return false
+    if (shell.exited) {
+      this.shells.delete(owner)
+      await removeShellTempDir(shell.temp)
+      return false
+    }
+    const marker = markerFor(randomUUID())
+    const stdout = new StreamTail('stdout', shell.cursor.stdout)
+    const stderr = new StreamTail('stderr', shell.cursor.stderr)
+    shell.handle.stdin?.write(buildFrame('jobs -rp', marker))
+    const deadline = this.now() + timeoutMs
+    let sawBegin = false
+    let sawEnd = false
+    for (;;) {
+      const frame = readFrame(shell, stdout, stderr, marker, sawBegin, sawEnd)
+      sawEnd = frame.sawEnd
+      if (!sawBegin && frame.appended) {
+        const beginStart = frame.trimmed ? 0 : Math.max(0, frame.prevLen - marker.begin.length)
+        sawBegin = frame.text.indexOf(marker.begin, beginStart) !== -1
+      }
+      if (frame.outcome !== undefined) {
+        shell.cursor.stdout = stdout.consumed()
+        shell.cursor.stderr = stderr.consumed()
+        return frame.outcome.stdout.trim() !== ''
+      }
+      if (shell.exited) {
+        this.shells.delete(owner)
+        await removeShellTempDir(shell.temp)
+        return false
+      }
+      if (this.now() > deadline) return undefined
+      await new Promise<void>(resolve => { setTimeout(resolve, POLL_INTERVAL_MS) })
+    }
+  }
+
   private async ensure(
     owner: object,
     runtime: { bash: string, bin: string },
@@ -428,7 +497,10 @@ export class ShellRegistry {
   ): Promise<LiveShell> {
     const existing = this.shells.get(owner)
     if (existing !== undefined && !existing.exited) return existing
-    if (existing !== undefined) this.shells.delete(owner)
+    if (existing !== undefined) {
+      this.shells.delete(owner)
+      await removeShellTempDir(existing.temp)
+    }
     const temp = shellTempDir()
     const handle = this.subprocess.spawn({
       argv: shellArgv(runtime),

@@ -7,7 +7,7 @@ packages/dsh-win-bash 独立而来，是 msys_bash 插件的唯一事实源；ds
 ## 本包要点
 
 - **host-only 包**：只有 `src/index.ts`（host 半区）与 `src/shell.ts`、`src/tool.ts`、
-  `src/background.ts`、`src/protocol.ts`、`src/runtime.ts`、`src/integrity.ts`、
+  `src/background.ts`、`src/protocol.ts`、`src/idle.ts`、`src/runtime.ts`、`src/integrity.ts`、
   `src/config.ts`，以及 `src/dsh-home.ts`（sync-shared 生成的同步副本，禁止手改）。
   没有 `src/client/`，因此 `tsdown.config.ts` 只构建 Node 半区；`dsh.client` 不声明。
 - **可用性只跟随平台、载荷与配置**：`apply()` 在随包载荷通过 `prepareRuntime` 校验、
@@ -58,8 +58,16 @@ packages/dsh-win-bash 独立而来，是 msys_bash 插件的唯一事实源；ds
   契约保持原样；完整性核验只在挂载期选树，不参与会话模式判定。
 - **帧协议改动必须带协议单测**：`src/protocol.ts` 的 heredoc 框架决定了「命令语法错误不会
   卡死 shell」这一核心保证；`tests/protocol.spec.ts` 的 fixture 必须按 bash 实际写出的字节构造。
-- **恢复策略对外可见**：shell 退出、超时、中止都会销毁该 shell，且必须在下一次调用的结果或错误里
-  说明状态已丢失；不得静默换壳。
+- **恢复策略对外可见**：shell 退出、超时、中止、闲置回收都会销毁该 shell，且必须在下一次调用
+  的结果或错误里说明状态已丢失；不得静默换壳。闲置回收后的下一次本地调用通过结果文本与
+  `notice` 字段说明，schema 中必须有 `notice` 属性。
+- **闲置回收不能杀掉仍在工作的 shell**（`src/idle.ts`）：只有 `idleTimeoutMs > 0`、agent
+  `status === 'idle'`、`ShellRegistry.isBusy` 为假（无排队/执行中的前台调用）、`ctx.jobs`
+  中没有该 agent 作为 owner 的 `running`/`stopping` job、且 shell 自己的 `jobs -rp` 明确
+  返回空（探测超时/抛错一律按忙处理）时，连续闲置满 `idleTimeoutMs` 才停壳并删临时目录。
+  活动由 msys_bash 调用完成、`agent/status`、`agent/inbox/inserted` 触发 `touch`；
+  忙碌结束后的第一次空闲观察重新起算完整阈值；`agent/disposed` 同时 `forget` 计时与
+  notice。`idleTimeoutMs: 0` 关闭该机制。
 - **截断事实属于模型可见契约**：`src/shell.ts` 算出的 `stdoutTruncated`/`stderrTruncated`/
   `stdoutLostHead`/`stderrLostHead`/`frameOverflow`/spill 路径必须在 `src/tool.ts` 的
   `output.schema` 里声明，并由 `renderResult` 写进模型读到的文本。可见文本是流的**尾部**，

@@ -4,6 +4,7 @@ import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type { ShellRegistry, ShellResult } from '../src/shell.ts'
 import { buildMsysBashTool, renderResult } from '../src/tool.ts'
 import { resolveConfig } from '../src/config.ts'
+import { idleStopNotice, type IdleActivityHook } from '../src/idle.ts'
 
 function shellResult(overrides: Partial<ShellResult> = {}): ShellResult {
   return {
@@ -36,12 +37,13 @@ const EXEC = () => ({
   signal: undefined,
 })
 
-async function renderedToolText(result: ShellResult): Promise<string> {
+async function renderedToolText(result: ShellResult, idle?: IdleActivityHook): Promise<string> {
   const tool = buildMsysBashTool(
     context(),
     resolveConfig(undefined),
     { bash: 'C:/payload/bash.exe', bin: 'C:/payload/usr/bin' },
     shellsReturning(result),
+    idle,
   )
   const value = await tool.execute({ command: 'echo hi' }, EXEC() as never)
   const blocks = tool.output.render({ command: 'echo hi' }, value as never)
@@ -101,6 +103,22 @@ describe('the truncation notice', () => {
     // Then the notice distinguishes a dropped MIDDLE from a dropped head.
     expect(notice).toContain('a middle window was dropped')
   })
+
+  it('user reading the first result after an idle stop sees the state-loss notice', async () => {
+    // Given an idle collector that stopped the previous shell and left its notice,
+    const warning = idleStopNotice(600_000)
+    const touches: object[] = []
+    const idle: IdleActivityHook = {
+      touch: owner => { touches.push(owner) },
+      takeNotice: () => warning,
+    }
+    // When the next foreground call renders its result,
+    const text = await renderedToolText(shellResult(), idle)
+    // Then the text states the shell was stopped idle and the call touched activity.
+    expect(text).toContain(warning)
+    expect(text).toContain('stopped after 600000 ms idle')
+    expect(touches).toHaveLength(1)
+  })
 })
 
 describe('the declared truncation contract', () => {
@@ -123,6 +141,7 @@ describe('the declared truncation contract', () => {
       'frameOverflow',
       'stdoutSpillPath',
       'stderrSpillPath',
+      'notice',
     ]))
   })
 

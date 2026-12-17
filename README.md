@@ -43,10 +43,11 @@ session is what makes that true.
   open or die with the session's shell. See [Background commands](#background-commands).
 - Gives every shell its own private directory under the machine's temp root for
   `TMPDIR`/`TMP`/`TEMP`, and deletes it when that shell ends — on `exit`, on
-  timeout or abort, on session disposal, on plugin unload, and when a background
-  job settles. Directories a killed host never got to delete are reclaimed on the
-  next start, by the pid in their name, so the temp root does not grow one
-  directory per shell.
+  timeout or abort, on idle collection, on session disposal, on plugin unload,
+  and when a background job settles. Directories a killed host never got to
+  delete are reclaimed on the next start, by the pid in their name; a directory
+  that failed deletion while its host pid still lives is reclaimed at the first
+  start after that host exits.
 - Supplies every shell with an explicit `HOME`: an existing host value is preserved, otherwise Node's Unicode user-home path is used so a non-ASCII Windows profile does not pass through MSYS's ANSI inference.
 - Verifies the vendored payload against its SHA256 manifest and publishes a
   verified copy under the DSH home before the tool is registered at all; a
@@ -124,6 +125,7 @@ so a POSIX profile can carry the same composition without mounting anything.
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `timeoutMs` | 300000 | Whole-call wall-clock limit in milliseconds (1000..3600000). On expiry the shell is stopped and the next call starts a fresh one. |
+| `idleTimeoutMs` | 600000 | Idle collection threshold for the persistent shell in milliseconds (0..3600000; 0 disables). The shell is stopped and its temp directory deleted only after the agent is idle, no foreground call is queued or running, no background job owned by the session is running, and `jobs -rp` shows no in-shell child process for the entire threshold. The next call receives a `notice` result field stating the state loss. |
 | `maxStdoutBytes` | 131072 | Visible stdout byte budget (1024..1048576). Output past it is dropped from the front, and the result says so in its text. |
 | `maxStderrBytes` | 65536 | Visible stderr byte budget (1024..524288). |
 | `enableRunInBackground` | true | Whether `run_in_background` is offered. The parameter is advertised only when this is true and the deployment composes a job registry; a deployment without one never offers it, and a call that asks for it anyway is refused rather than run in the foreground. |
@@ -142,8 +144,9 @@ so a POSIX profile can carry the same composition without mounting anything.
 The result carries `stdout`, `stderr`, the command's `exitCode`, the
 truncation facts for both streams (`stdoutTruncated`, `stderrTruncated`,
 `stdoutLostHead`, `stderrLostHead`, `frameOverflow`, and the
-`stdoutSpillPath`/`stderrSpillPath` files holding a complete stream), and
-`jobId` when the call started a background job.
+`stdoutSpillPath`/`stderrSpillPath` files holding a complete stream),
+`jobId` when the call started a background job, and `notice` when a prior
+idle collection stopped the shell and lost its state.
 
 When a stream was cut, the model-facing text ends with a line such as:
 
@@ -181,6 +184,29 @@ therefore owns its own process and outlives the call that started it.
   call is refused with `BACKGROUND_UNAVAILABLE` and says so; it is never
   quietly run in the foreground, which would hang the caller for the command's
   whole lifetime and then die with that shell.
+
+## Idle shell collection
+
+With `idleTimeoutMs` above 0, the plugin periodically inspects every agent that
+still holds a persistent shell. It stops that shell and deletes its private temp
+directory only when all of these hold continuously for the whole threshold:
+
+- the agent has had no new message, status change or `msys_bash` call activity
+  for `idleTimeoutMs`; inbox insertions (`agent/inbox/inserted`), turn status
+  transitions (`agent/status`), and each completed call reset the countdown;
+- the agent's status is `idle`, and the session has no queued or executing
+  foreground `msys_bash` call;
+- `ctx.jobs` has no `running` or `stopping` background job owned by that session;
+- the shell's own `jobs -rp` shows no running `&` child process; a probe that
+  times out or cannot answer keeps the shell rather than guessing.
+
+After an idle stop, the next local `msys_bash` call states in its result text
+and `notice` field that the shell was stopped idle, that earlier working
+directory and environment changes are gone, and that the shell starts fresh in
+the session working directory; the replacement is never silent.
+`idleTimeoutMs: 0` disables idle collection. Descendants started with `&` and
+then removed from the job table by `disown` or a subshell `( … & )` are
+outside `jobs -rp`; use `run_in_background` for long-running work.
 
 ## Permissions
 
@@ -235,14 +261,18 @@ The vendored runtime comes from Git for Windows `v2.56.0.windows.2` (the
 official upstream release), reduced to the shell, its userland and its exact
 DLL closure. Two assets of that release supply it: the MinGit archive
 `MinGit-2.56.0.2-64-bit.zip` carries the shell and the base userland, while
-`usr/bin/sleep.exe`, `usr/bin/seq.exe` and the command-line tools MinGit does
-not ship — `od`, `base64`, `md5sum`, `sha256sum`, `stat`, `du`, `df`, `chmod`,
-`ln`, `tee`, `printenv`, `stty`, `gzip`, `xxd`, `iconv`, `dos2unix` and `file`
-(with its magic database and the five DLLs it imports) — come from the same
-release's full `Git-2.56.0.2-64-bit.tar.bz2`. Every file is registered in
-`runtime/win32-x64/checksums.sha256` and every redistributed component's license
-text ships beside it. [PROVENANCE.md](PROVENANCE.md) records both source URLs and
-digests, the curation rules, the payload inventory and the license mapping.
+`usr/bin/sleep.exe`, `usr/bin/seq.exe`, the command-line tools MinGit does not
+ship (`od`, `base64`, `md5sum`, `sha256sum`, `stat`, `du`, `df`, `chmod`, `ln`,
+`tee`, `printenv`, `stty`, `gzip`, `xxd`, `iconv`, `dos2unix`, `file` with its
+magic database and the five DLLs it imports) and the extended POSIX userland —
+complete coreutils (`split`, `tac`, `nl`, `timeout`, `realpath`, the SHA family
+and so on), `tar`, `unzip`/`zipinfo`, `bzip2`, `patch`, `which`, `ps`, `cygpath`,
+`getopt`, `column`, the gzip/bzip2/dos2unix wrappers and aliases — come from the
+same release's full `Git-2.56.0.2-64-bit.tar.bz2`. Every file is registered in
+`runtime/win32-x64/checksums.sha256` (217 files, 35.44 MiB) and every
+redistributed component's license text ships beside it. [PROVENANCE.md](PROVENANCE.md)
+records both source URLs and digests, the curation rules, the payload inventory
+and the license mapping.
 
 The tree that runs is a copy, not the packaged one. Windows refuses to rename a
 directory that holds a running executable, and pnpm imports a package by
@@ -280,8 +310,9 @@ with `unsafe-integrity` and name the `pwsh` fallback. Set
   to substitute a bash from `PATH` on any other platform or architecture.
 - No ssh client is vendored. The MinGit tree's OpenSSH family is deliberately
   excluded; use the session's own tools for remote work.
-- One shell per session, and the session's shell dies with it. A shell that
-  exits or wedges is replaced on the next call, and that call says so.
+- One shell per session, and the session's shell dies with it; idle
+  collection also stops it after `idleTimeoutMs`. A shell that exits, wedges or
+  is stopped idle is replaced on the next call, and that call says so.
 - A command that prints past the visible budget loses the front of its output.
   The tail is what is kept, and the result says it was cut, how many bytes are
   shown, and where the complete stream is when the provider spilled one.
@@ -290,7 +321,7 @@ with `unsafe-integrity` and name the `pwsh` fallback. Set
   (a foreground call that hits `timeoutMs` still stops its shell).
 - The published payload normally lives under `<DSH_HOME>/msys-bash/runtime/`,
   and in the isolated per-user cache root when that data tree is labelled Low.
-  Each distinct payload keeps one directory there, about 16 MiB, and such a
+  Each distinct payload keeps one directory there, about 36 MiB, and such a
   directory can be deleted while DSH is stopped: the next mount publishes it
   again.
 
