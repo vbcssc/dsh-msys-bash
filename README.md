@@ -125,7 +125,7 @@ so a POSIX profile can carry the same composition without mounting anything.
 | --- | --- | --- |
 | `timeoutMs` | 300000 | Whole-call wall-clock limit in milliseconds (1000..3600000). On expiry the shell is stopped and the next call starts a fresh one. |
 | `maxStdoutBytes` | 131072 | Visible stdout byte budget (1024..1048576). Output past it is dropped from the front, and the result says so in its text. |
-| `maxStderrBytes` | 32768 | Visible stderr byte budget (1024..524288). |
+| `maxStderrBytes` | 65536 | Visible stderr byte budget (1024..524288). |
 | `enableRunInBackground` | true | Whether `run_in_background` is offered. The parameter is advertised only when this is true and the deployment composes a job registry; a deployment without one never offers it, and a call that asks for it anyway is refused rather than run in the foreground. |
 | `description` | built-in | Model-facing tool description; deployments may describe their own environment. |
 | `replacePwsh` | true | While this tool is registered, withdraw the host's `pwsh` tool from each session's model-facing surface. Visibility only: a deliberate `pwsh` call still runs. False lists both shells. |

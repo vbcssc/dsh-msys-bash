@@ -104,7 +104,7 @@ bundle patch 把本包的行在非 Windows 宿主上标为 disabled，因此 POS
 | --- | --- | --- |
 | `timeoutMs` | 300000 | 单次调用的墙钟上限（毫秒，1000..3600000）。超时会停掉该 shell，下一次调用起新 shell。 |
 | `maxStdoutBytes` | 131072 | stdout 可见字节上限（1024..1048576）。超出部分从前面丢弃，并在结果文本里写明。 |
-| `maxStderrBytes` | 32768 | stderr 可见字节上限（1024..524288）。 |
+| `maxStderrBytes` | 65536 | stderr 可见字节上限（1024..524288）。 |
 | `enableRunInBackground` | true | 是否提供 `run_in_background`。只有该项为 true 且部署组合了 job registry 时该参数才会被声明；没有 registry 的部署不会声明它，此时仍然请求该参数的调用会被拒绝，而不是退化到前台执行。 |
 | `description` | 内置 | 面向模型的工具描述；部署可描述自己的环境。 |
 | `replacePwsh` | true | 本工具注册期间，把宿主的 `pwsh` 工具从每个会话的模型可见面上撤下。只管可见性：刻意发起的 `pwsh` 调用照常执行。false 则两个 shell 并列。 |

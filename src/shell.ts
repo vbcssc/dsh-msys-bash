@@ -13,9 +13,11 @@ import { buildFrame, markerFor, parseFrame, type FrameMarker, type FrameOutcome 
 
 export const DEFAULT_MAX_STDOUT_BYTES = 128 * 1024
 
-export const DEFAULT_MAX_STDERR_BYTES = 32 * 1024
+/** Visible stderr budget; never below the native bash executor's 64,000-byte per-stream default. */
+export const DEFAULT_MAX_STDERR_BYTES = 64 * 1024
 
-export const DEFAULT_SPILL_BYTES = 8 * 1024 * 1024
+/** Per-stream spill-file cap; matches the native bash executor's maxSpillBytes default (64 MiB). */
+export const DEFAULT_SPILL_BYTES = 64 * 1024 * 1024
 
 export const GRACE_MS = 5000
 
