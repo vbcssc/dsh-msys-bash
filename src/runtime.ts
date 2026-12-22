@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -248,8 +248,15 @@ export interface PrepareRuntimeOptions {
   readonly copy?: CopyTree
 }
 
+/** Copy entries explicitly: Node 24's recursive cpSync crashes when the source path contains non-ASCII characters. */
 function copyTree(source: string, target: string): void {
-  cpSync(source, target, { recursive: true, force: true, preserveTimestamps: true })
+  mkdirSync(target, { recursive: true })
+  for (const entry of readdirSync(source, { withFileTypes: true })) {
+    const from = join(source, entry.name)
+    const to = join(target, entry.name)
+    if (entry.isDirectory()) copyTree(from, to)
+    else copyFileSync(from, to)
+  }
 }
 
 function describe(error: unknown): string {

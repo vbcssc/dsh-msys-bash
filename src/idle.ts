@@ -189,8 +189,8 @@ export class IdleReaper implements IdleActivityHook {
       }
       this.lastActivity.delete(owner)
       this.busy.delete(owner)
-      this.notices.set(owner, idleStopNotice(this.options.idleTimeoutMs))
       await this.options.shells.dispose(owner, 'the shell was stopped after ' + this.options.idleTimeoutMs.toString() + ' ms idle')
+      this.notices.set(owner, idleStopNotice(this.options.idleTimeoutMs))
     } catch (error) {
       this.options.warn?.('dsh-msys-bash: idle shell disposal failed: ' + messageOf(error))
     }
